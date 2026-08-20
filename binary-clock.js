@@ -35,6 +35,15 @@
     const RING_LIMIT_MS = 60000; // auto-dismiss a ringing alarm after a minute
     const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
+    // --- Blocktime (BLK panel) ---
+    const EPOCH_BITS = 32;        // Unix epoch and block height rendered as 32-bit words
+    const BLOCK_POLL_MS = 12000;  // Ethereum block cadence
+    const DEFAULT_RPC_URLS = [
+        'https://ethereum-rpc.publicnode.com',
+        'https://cloudflare-eth.com',
+        'https://eth.llamarpc.com'
+    ];
+
     const DEFAULT_BASE = 28.8;   // px; the old 1.8rem at a 16px root
     const MIN_BASE = 12;
     const MAX_BASE = 64;
@@ -171,9 +180,15 @@
         .binary-date {
             font-size: 0.8em;
             letter-spacing: 0.087em;
-            text-shadow: 0 0 0.217em var(--_glow);
             word-break: break-all;
         }
+
+        /* Bit cells: 1s glow, 0s recede, punctuation stays quiet. */
+        .bit { transition: color 0.35s ease, text-shadow 0.35s ease, opacity 0.35s ease; }
+        .bit.on { color: var(--_c); text-shadow: 0 0 0.22em var(--_glow); }
+        .bit.off { color: var(--_dim); text-shadow: none; opacity: 0.85; }
+        .bit.sep { color: var(--_dim); text-shadow: none; }
+        .bit.aux { color: var(--_dim); text-shadow: none; font-size: 0.75em; letter-spacing: 0.05em; }
 
         .binary-clock {
             margin-top: 0.694em;
@@ -187,7 +202,6 @@
         .binary-time {
             font-size: 0.9em;
             letter-spacing: 0.116em;
-            text-shadow: 0 0 0.193em var(--_glow);
         }
 
         .seconds-bar {
@@ -279,7 +293,22 @@
         .tz-time {
             font-size: 0.6em;
             letter-spacing: 0.06em;
-            text-shadow: 0 0 0.2em var(--_glow);
+            white-space: nowrap;
+        }
+
+        .blk-panel {
+            margin-top: 0.52em;
+            padding-top: 0.4em;
+            border-top: 0.035em dashed var(--_dim);
+            display: flex;
+            flex-direction: column;
+            gap: 0.25em;
+        }
+        .blk-panel[hidden] { display: none; }
+        .blk-row { display: flex; align-items: baseline; gap: 0.347em; }
+        .blk-value {
+            font-size: 0.6em;
+            letter-spacing: 0.06em;
             white-space: nowrap;
         }
 
@@ -325,6 +354,7 @@
         <div class="cube">
             <div class="clock-face">
                 <div class="toggle-container">
+                    <button id="toggle-blk-btn" title="Show/Hide Blocktime (Ethereum head block + Unix epoch)">BLK</button>
                     <button id="toggle-tz-btn" title="Show/Hide World Clock">TZ</button>
                     <button id="toggle-alarm-btn" title="Show/Hide Alarm Panel">ALM</button>
                     <button id="toggle-theme-btn" title="Toggle Dark/Light Theme">LHT</button>
@@ -352,6 +382,11 @@
                 <div class="tz-panel" id="tz-panel" hidden>
                     <div class="tz-list" id="tz-list"></div>
                     <button id="tz-add-btn" title="Add Timezone">+ZONE</button>
+                </div>
+                <div class="blk-panel" id="blk-panel" hidden>
+                    <div class="blk-row"><span class="label" title="Ethereum head block height">B:</span><span class="blk-value" id="blk-height">...</span></div>
+                    <div class="blk-row"><span class="label" title="Head block timestamp as local clock time">T:</span><span class="blk-value" id="blk-time">...</span></div>
+                    <div class="blk-row"><span class="label" title="Unix epoch, live">U:</span><span class="blk-value" id="blk-epoch">...</span></div>
                 </div>
             </div>
         </div>
@@ -448,6 +483,43 @@
         return num.toString(2).padStart(4, '0');
     }
 
+    // --- Bit-cell rendering ---
+    // Bit strings render as one <span> per character so lit 1s glow, 0s recede,
+    // and punctuation stays quiet. The span structure is reused between updates
+    // (rebuilt only when the length changes) so bit flips cross-fade.
+
+    const BIT_CLASS = { '1': 'bit on', '0': 'bit off' };
+
+    /** cells: [{ch, cls}]. Renders into el, reusing existing spans when possible. */
+    function renderCells(el, cells) {
+        if (el._cellCount !== cells.length) {
+            el.textContent = '';
+            for (let i = 0; i < cells.length; i++) el.appendChild(document.createElement('span'));
+            el._cellCount = cells.length;
+        }
+        for (let i = 0; i < cells.length; i++) {
+            const span = el.children[i];
+            if (span.textContent !== cells[i].ch) span.textContent = cells[i].ch;
+            if (span.className !== cells[i].cls) span.className = cells[i].cls;
+        }
+    }
+
+    /** Per-character cells for a binary/BCD string; non-bit characters go quiet. */
+    function bitCells(str) {
+        return [...str].map((ch) => ({ ch, cls: BIT_CLASS[ch] || 'bit sep' }));
+    }
+
+    /** A single fully-lit cell (decimal / human-readable values). */
+    function litCell(str) { return [{ ch: str, cls: 'bit on' }]; }
+
+    /** A single dim annotation cell (AM/PM, +1 day marks, block age); empty in, empty out. */
+    function auxCell(str) { return str ? [{ ch: str, cls: 'bit aux' }] : []; }
+
+    /** n as a fixed-width binary word, grouped into bytes: "00000001 11000011 ...". */
+    function groupBits(n, bits) {
+        return n.toString(2).padStart(bits, '0').replace(/(.{8})(?=.)/g, '$1 ');
+    }
+
     class BinaryClockElement extends HTMLElement {
         static get observedAttributes() { return ['display-mode', 'hour-mode', 'date-mode', 'theme', 'alarm', 'timezones']; }
 
@@ -492,6 +564,11 @@
             this._tzPanel = root.getElementById('tz-panel');
             this._tzList = root.getElementById('tz-list');
             this._tzAddBtn = root.getElementById('tz-add-btn');
+            this._toggleBlkBtn = root.getElementById('toggle-blk-btn');
+            this._blkPanel = root.getElementById('blk-panel');
+            this._blkHeightEl = root.getElementById('blk-height');
+            this._blkTimeEl = root.getElementById('blk-time');
+            this._blkEpochEl = root.getElementById('blk-epoch');
             this._resizeHandle = root.querySelector('.handle.resize');
             this._rotateHandle = root.querySelector('.handle.rotate');
 
@@ -508,6 +585,10 @@
             this._swTimer = null;         // 100ms display-refresh interval while running
             this._laps = [];              // lap totals in ms, oldest first (max 99)
             this._timezones = [];         // IANA zone names shown in the world-clock panel
+            this._block = null;           // {height, ts} of the last fetched Ethereum head block
+            this._blkTimer = null;        // poll interval while the BLK panel is open
+            this._blkFetching = false;    // guards against overlapping fetches
+            this._rpcIndex = 0;           // last RPC endpoint that answered
             this._ringing = false;
             this._lastTriggeredMinute = null;
             this._ringTimeout = null;
@@ -559,6 +640,11 @@
             this._toggleTzBtn.addEventListener('click', () => {
                 this._tzPanel.hidden = !this._tzPanel.hidden;
             });
+            this._toggleBlkBtn.addEventListener('click', () => {
+                this._blkPanel.hidden = !this._blkPanel.hidden;
+                if (this._blkPanel.hidden) this._stopBlockPolling();
+                else { this._renderBlock(new Date()); this._startBlockPolling(); }
+            });
             this._tzAddBtn.addEventListener('click', () => {
                 if (this._timezones.length >= MAX_TIMEZONES) return;
                 this._timezones.push('UTC');
@@ -599,6 +685,7 @@
             document.addEventListener('visibilitychange', this._onVisibilityChange);
             this._tick();
             this._updateStopwatchUI(); // restarts the 100ms refresh if running (also after re-append)
+            if (!this._blkPanel.hidden) this._startBlockPolling(); // resume after re-append
         }
 
         disconnectedCallback() {
@@ -607,6 +694,7 @@
             this._dismissAlarm(); // silence audio/flash if removed while ringing
             clearInterval(this._swTimer); // stopwatch state survives; only the display refresh stops
             this._swTimer = null;
+            this._stopBlockPolling();
             window.removeEventListener('resize', this._onWindowResize);
             document.removeEventListener('visibilitychange', this._onVisibilityChange);
             if (this._saveTimer) this._save(); // flush pending debounced save
@@ -1259,34 +1347,126 @@
             const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
             const times = this._tzList.querySelectorAll('.tz-time');
             this._timezones.forEach((tz, i) => {
-                if (times[i]) times[i].textContent = this._formatZoneTime(now, tz, localDate);
+                if (times[i]) this._renderZoneTime(times[i], now, tz, localDate);
             });
         }
 
-        _formatZoneTime(now, tz, localDate) {
+        _renderZoneTime(el, now, tz, localDate) {
             try {
                 const { h, m, date } = zoneParts(now, tz);
                 const dayMark = date > localDate ? ' +1' : (date < localDate ? ' -1' : '');
                 let hours = h;
-                let suffix = '';
+                let meridiem = '';
                 if (this._hourMode === '12') {
-                    hours = h % 12;
-                    if (hours === 0) hours = 12;
-                    if (this._displayMode === 'time') suffix = h < 12 ? ' AM' : ' PM';
+                    hours = h % 12 || 12;
+                    meridiem = h < 12 ? ' AM' : ' PM';
                 }
                 const hStr = String(hours).padStart(2, '0');
                 const mStr = String(m).padStart(2, '0');
+                let cells;
                 if (this._displayMode === 'bcd') {
-                    return `${decimalToBCD(hStr[0])} ${decimalToBCD(hStr[1])}:${decimalToBCD(mStr[0])} ${decimalToBCD(mStr[1])}${dayMark}`;
+                    cells = bitCells(`${decimalToBCD(hStr[0])} ${decimalToBCD(hStr[1])}:${decimalToBCD(mStr[0])} ${decimalToBCD(mStr[1])}`);
+                } else if (this._displayMode === 'time') {
+                    cells = litCell(hStr + ':' + mStr);
+                } else {
+                    const bits = (this._hourMode === '12') ? HOURS_STD_BITS_12 : HOURS_STD_BITS_24;
+                    cells = bitCells(hours.toString(2).padStart(bits, '0') + ':' + m.toString(2).padStart(MIN_SEC_STD_BITS, '0'));
                 }
-                if (this._displayMode === 'time') {
-                    return hStr + ':' + mStr + suffix + dayMark;
-                }
-                const bits = (this._hourMode === '12') ? HOURS_STD_BITS_12 : HOURS_STD_BITS_24;
-                return hours.toString(2).padStart(bits, '0') + ':' + m.toString(2).padStart(MIN_SEC_STD_BITS, '0') + dayMark;
+                renderCells(el, cells.concat(auxCell(meridiem), auxCell(dayMark)));
             } catch (e) {
-                return '?';
+                renderCells(el, [{ ch: '?', cls: 'bit sep' }]);
             }
+        }
+
+        // --- Blocktime ---
+
+        /** Height of the last fetched Ethereum head block, or null before the first fetch. */
+        get blockHeight() { return this._block ? this._block.height : null; }
+        /** Unix timestamp (seconds) of that block, or null. */
+        get blockTimestamp() { return this._block ? this._block.ts : null; }
+
+        _startBlockPolling() {
+            if (!this.isConnected) return;
+            this._fetchBlock();
+            clearInterval(this._blkTimer);
+            this._blkTimer = setInterval(() => this._fetchBlock(), BLOCK_POLL_MS);
+        }
+
+        _stopBlockPolling() {
+            clearInterval(this._blkTimer);
+            this._blkTimer = null;
+        }
+
+        /** Fetches the head block from the first RPC endpoint that answers, sticking with it. */
+        async _fetchBlock() {
+            if (this._blkFetching || document.hidden) return;
+            this._blkFetching = true;
+            const custom = this.getAttribute('rpc');
+            const urls = custom ? [custom] : DEFAULT_RPC_URLS;
+            for (let i = 0; i < urls.length; i++) {
+                const at = (this._rpcIndex + i) % urls.length;
+                try {
+                    const res = await fetch(urls[at], {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: ['latest', false] })
+                    });
+                    const b = (await res.json())?.result;
+                    const height = parseInt(b?.number, 16);
+                    const ts = parseInt(b?.timestamp, 16);
+                    if (Number.isFinite(height) && Number.isFinite(ts)) {
+                        this._rpcIndex = at;
+                        this._block = { height, ts };
+                        this._renderBlock(new Date());
+                        break;
+                    }
+                } catch (e) { /* endpoint down or offline: try the next */ }
+            }
+            this._blkFetching = false;
+        }
+
+        /** B: head block height · T: its timestamp as clock time (+age) · U: live Unix epoch. */
+        _renderBlock(now) {
+            if (this._blkPanel.hidden) return;
+            const epoch = Math.floor(now.getTime() / 1000);
+            const asWord = (n) => (this._displayMode === 'time') ? litCell(String(n)) : bitCells(groupBits(n, EPOCH_BITS));
+            renderCells(this._blkEpochEl, asWord(epoch));
+            if (!this._block) {
+                renderCells(this._blkHeightEl, auxCell('...'));
+                renderCells(this._blkTimeEl, auxCell('...'));
+                return;
+            }
+            renderCells(this._blkHeightEl, asWord(this._block.height));
+            const bd = new Date(this._block.ts * 1000);
+            const age = Math.max(0, epoch - this._block.ts);
+            renderCells(this._blkTimeEl,
+                this._timeCells(bd.getHours(), bd.getMinutes(), bd.getSeconds()).concat(auxCell(` +${age}s`)));
+        }
+
+        /** Cells for an H:M:S reading in the active display mode / hour format. */
+        _timeCells(h24, m, s) {
+            let hours = h24;
+            let meridiem = '';
+            if (this._hourMode === '12') {
+                hours = h24 % 12 || 12;
+                meridiem = h24 < 12 ? ' AM' : ' PM';
+            }
+            const hStr = String(hours).padStart(2, '0');
+            const mStr = String(m).padStart(2, '0');
+            const sStr = String(s).padStart(2, '0');
+            let cells;
+            if (this._displayMode === 'bcd') {
+                cells = bitCells([hStr, mStr, sStr]
+                    .map((d) => decimalToBCD(d[0]) + ' ' + decimalToBCD(d[1])).join(':'));
+            } else if (this._displayMode === 'time') {
+                cells = litCell(`${hStr}:${mStr}:${sStr}`);
+            } else {
+                const bits = (this._hourMode === '12') ? HOURS_STD_BITS_12 : HOURS_STD_BITS_24;
+                cells = bitCells(hours.toString(2).padStart(bits, '0') + ':'
+                    + m.toString(2).padStart(MIN_SEC_STD_BITS, '0') + ':'
+                    + s.toString(2).padStart(MIN_SEC_STD_BITS, '0'));
+            }
+            return cells.concat(auxCell(meridiem));
         }
 
         _emitChange() {
@@ -1356,7 +1536,10 @@
         }
 
         _onVisibilityChange() {
-            if (!document.hidden) this._updateClock();
+            if (!document.hidden) {
+                this._updateClock();
+                if (!this._blkPanel.hidden) this._fetchBlock(); // catch up after time away
+            }
         }
 
         _updateClock() {
@@ -1365,13 +1548,13 @@
 
                 // 1. Update Date (Standard Binary, or Human-Readable when toggled)
                 if (this._dateMode === 'human') {
-                    this._yearEl.textContent = String(now.getFullYear());
-                    this._monthEl.textContent = MONTH_NAMES[now.getMonth()];
-                    this._dayEl.textContent = String(now.getDate()).padStart(2, '0');
+                    renderCells(this._yearEl, litCell(String(now.getFullYear())));
+                    renderCells(this._monthEl, litCell(MONTH_NAMES[now.getMonth()]));
+                    renderCells(this._dayEl, litCell(String(now.getDate()).padStart(2, '0')));
                 } else {
-                    this._yearEl.textContent = now.getFullYear().toString(2).padStart(YEAR_BITS, '0');
-                    this._monthEl.textContent = (now.getMonth() + 1).toString(2).padStart(MONTH_BITS, '0');
-                    this._dayEl.textContent = now.getDate().toString(2).padStart(DAY_BITS, '0');
+                    renderCells(this._yearEl, bitCells(now.getFullYear().toString(2).padStart(YEAR_BITS, '0')));
+                    renderCells(this._monthEl, bitCells((now.getMonth() + 1).toString(2).padStart(MONTH_BITS, '0')));
+                    renderCells(this._dayEl, bitCells(now.getDate().toString(2).padStart(DAY_BITS, '0')));
                 }
 
                 // 2. Process Hours based on 12/24 mode
@@ -1391,20 +1574,25 @@
                 const minutesStr = String(now.getMinutes()).padStart(2, '0');
                 const secondsStr = String(now.getSeconds()).padStart(2, '0');
 
-                // 3. Update Time Display (Based on displayMode Binary/BCD/Decimal)
+                // 3. Update Time Display (Based on displayMode Binary/BCD/Decimal).
+                // In 12h mode every encoding carries a dim AM/PM annotation.
+                const meridiem = (this._hourMode === '12') ? (rawHours24 < 12 ? ' AM' : ' PM') : '';
                 if (this._displayMode === 'bcd') {
-                    this._hoursEl.textContent = decimalToBCD(hoursStr[0]) + ' ' + decimalToBCD(hoursStr[1]);
-                    this._minutesEl.textContent = decimalToBCD(minutesStr[0]) + ' ' + decimalToBCD(minutesStr[1]);
-                    this._secondsEl.textContent = decimalToBCD(secondsStr[0]) + ' ' + decimalToBCD(secondsStr[1]);
+                    renderCells(this._hoursEl,
+                        bitCells(decimalToBCD(hoursStr[0]) + ' ' + decimalToBCD(hoursStr[1])).concat(auxCell(meridiem)));
+                    renderCells(this._minutesEl, bitCells(decimalToBCD(minutesStr[0]) + ' ' + decimalToBCD(minutesStr[1])));
+                    renderCells(this._secondsEl, bitCells(decimalToBCD(secondsStr[0]) + ' ' + decimalToBCD(secondsStr[1])));
                 } else if (this._displayMode === 'time') {
-                    const suffix = (this._hourMode === '12') ? (rawHours24 < 12 ? ' AM' : ' PM') : '';
-                    this._hoursEl.textContent = hoursStr + suffix;
-                    this._minutesEl.textContent = minutesStr;
-                    this._secondsEl.textContent = secondsStr;
+                    renderCells(this._hoursEl, litCell(hoursStr).concat(auxCell(meridiem)));
+                    renderCells(this._minutesEl, litCell(minutesStr));
+                    renderCells(this._secondsEl, litCell(secondsStr));
                 } else {
-                    this._hoursEl.textContent = displayHours.toString(2).padStart(hoursStdBits, '0');
-                    this._minutesEl.textContent = parseInt(minutesStr, 10).toString(2).padStart(MIN_SEC_STD_BITS, '0');
-                    this._secondsEl.textContent = parseInt(secondsStr, 10).toString(2).padStart(MIN_SEC_STD_BITS, '0');
+                    // Hours are space-padded to the minute/second width so the
+                    // place-value columns align vertically across the three rows.
+                    const hourBits = displayHours.toString(2).padStart(hoursStdBits, '0').padStart(MIN_SEC_STD_BITS, ' ');
+                    renderCells(this._hoursEl, bitCells(hourBits).concat(auxCell(meridiem)));
+                    renderCells(this._minutesEl, bitCells(parseInt(minutesStr, 10).toString(2).padStart(MIN_SEC_STD_BITS, '0')));
+                    renderCells(this._secondsEl, bitCells(parseInt(secondsStr, 10).toString(2).padStart(MIN_SEC_STD_BITS, '0')));
                 }
 
                 // 4. Thin strip below the time rows sweeps toward the next minute
@@ -1415,6 +1603,9 @@
 
                 // 6. World clock rows follow the active display mode
                 this._updateWorldTimes(now);
+
+                // 7. Blocktime panel (epoch ticks every second; block rows on fetch)
+                this._renderBlock(now);
             } catch (error) {
                 console.error('Error during clock update:', error);
             }

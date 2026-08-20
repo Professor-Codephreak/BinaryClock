@@ -25,6 +25,7 @@ That's it — no build step, no dependencies. The component renders in shadow DO
 | `LHT`/`DRK` button | Toggle dark/light theme (label shows the theme it switches to) |
 | `ALM` button | Show/hide the alarm/countdown/stopwatch panel (glows while an alarm is armed, a countdown is running, or the clock is ringing) |
 | `TZ` button | Show/hide the world clock — rows of selectable timezones with live times |
+| `BLK` button | Show/hide blocktime — Ethereum head block height, its timestamp as clock time, and the live Unix epoch |
 
 Corner grips fade in on hover (faintly visible on touch devices). A press that moves less than 5px is treated as a click, so the toggle buttons never fight with dragging.
 
@@ -38,7 +39,17 @@ The `ALM` button unfolds a panel with three rows, available in every display mod
 
 ## World Clock
 
-The `TZ` button unfolds a world-clock panel. `+ZONE` adds a row; each row has a dropdown of every IANA timezone (via `Intl.supportedValuesOf`) and a live `HH:MM` readout rendered in the **active display mode** — standard binary, BCD, or decimal — honoring the 12/24 toggle (AM/PM in decimal 12h) and carrying a `+1`/`-1` marker when that zone's date differs from local. `X` removes a row; up to 10 zones, persisted per instance. Also settable via the `timezones` attribute (comma-separated) or the `timezones` property (array or string).
+The `TZ` button unfolds a world-clock panel. `+ZONE` adds a row; each row has a dropdown of every IANA timezone (via `Intl.supportedValuesOf`) and a live `HH:MM` readout rendered in the **active display mode** — standard binary, BCD, or decimal — honoring the 12/24 toggle (dim AM/PM annotation in every encoding) and carrying a dim `+1`/`-1` marker when that zone's date differs from local. `X` removes a row; up to 10 zones, persisted per instance. Also settable via the `timezones` attribute (comma-separated) or the `timezones` property (array or string).
+
+## Blocktime
+
+The `BLK` button unfolds a blocktime panel — the clock read from the chain's frame of reference:
+
+* **`B:` block height** — the latest Ethereum head block number, polled every 12 seconds from public JSON-RPC endpoints (`publicnode` → `cloudflare-eth` → `llamarpc`, sticking with whichever answers; override with the `rpc` attribute). Rendered as a 32-bit binary word grouped into bytes, or as a plain number in decimal mode.
+* **`T:` block time** — the head block's timestamp expressed as local clock time in the active encoding and hour format, with a dim `+Ns` age annotation showing how far the chain's head trails the present.
+* **`U:` Unix epoch** — the live epoch second, ticking as a 32-bit binary word (decimal in `DEC` mode).
+
+Polling only runs while the panel is open and the tab is visible; offline or with all endpoints unreachable, the block rows stay dim and the epoch row still ticks.
 
 Tap or click anywhere on the widget to silence a ringing alarm (it also auto-silences after 60 seconds). Armed alarms, running countdowns, and the stopwatch persist across reloads — countdowns resume if their deadline is still in the future, and a running stopwatch keeps counting (it is epoch-based, so time away is included). Audio uses the Web Audio API (no assets); if the browser blocks sound before any interaction, the visual ring still fires.
 
@@ -55,6 +66,7 @@ All attributes are optional and act as **first-run defaults**; saved state wins 
 | `theme` | `dark` \| `light` | Initial theme (default `dark`: green-on-black; `light`: deep green on a pale face) |
 | `alarm` | `HH:MM` | Set and arm an alarm (24h clock time) |
 | `timezones` | comma-separated IANA names | World-clock zones, e.g. `America/New_York,Asia/Tokyo` (max 10) |
+| `rpc` | URL | Custom EVM JSON-RPC endpoint for the blocktime panel (replaces the built-in list) |
 | `x`, `y` | px numbers | Initial position (default: centered in viewport) |
 | `scale` | px number | Initial base font size, 12–64 (default 28.8) |
 | `no-persist` | boolean | Disable localStorage entirely |
@@ -82,6 +94,8 @@ clock.stopwatchRunning;      // boolean
 clock.lapStopwatch();        // record a lap while running -> {lap, total, split} (ms) or null
 clock.stopwatchLaps;         // [{lap, total, split}, ...] oldest first
 clock.timezones = ['UTC', 'Asia/Tokyo']; // world clock; also accepts 'UTC,Asia/Tokyo'
+clock.blockHeight;           // latest fetched Ethereum block number, or null
+clock.blockTimestamp;        // that block's Unix timestamp (s), or null
 clock.addEventListener('binary-clock-alarm', (e) => console.log(e.detail)); // {kind: 'alarm'|'timer', ...}
 clock.scale;                 // read-only current base font size (px)
 clock.resetView();           // default rotation + scale, re-center
@@ -161,9 +175,11 @@ The `DATE` button toggles a human-readable format instead — `Y: 2026  M: JUL  
     * In 12-hour mode the raw hour (0-23) is converted to the 1-12 range<br />
     * The toggle button displays the *other* mode's value ("12" or "24") as its label, rendered in the currently active encoding (e.g. `1100` in standard binary, `0001 0010` in BCD)<br />
 --> **Time Display (Binary/BCD/Decimal):**<br />
-    * **Standard Binary (default):** the full H/M/S values are converted to base-2 and padded (5 bits for 24hr hours, 4 bits for 12hr hours, 6 bits for minutes/seconds)<br />
+    * **Standard Binary (default):** the full H/M/S values are converted to base-2 and padded (5 bits for 24hr hours, 4 bits for 12hr hours, 6 bits for minutes/seconds); the hours row is space-padded so place-value columns align vertically across the three rows<br />
     * **BCD:** each decimal digit is converted to its own 4-bit group, displayed with a space between digits<br />
-    * **Decimal (`DEC`):** plain digital readout of H/M/S; in 12-hour mode the hours row carries an AM/PM suffix<br />
+    * **Decimal (`DEC`):** plain digital readout of H/M/S<br />
+    * **Bit cells:** every bit renders as its own cell — `1`s glow bright, `0`s recede dim, and flips cross-fade — so the pattern reads like an LED lamp field while staying pure text<br />
+    * **Meridiem:** in 12-hour mode the hours row (and every world-clock row) carries a small dim AM/PM annotation in *all* encodings, so no information is lost outside decimal mode<br />
     * **Minute strip:** a thin glowing strip below the time rows sweeps continuously toward the next minute (1s linear fill between updates, snapping back at the rollover); the current second is exposed via `aria-valuenow`<br />
     * The mode button cycles `BIN` → `BCD` → `DEC`, glowing bright whenever a non-default mode is active<br />
 --> **Updates:** a self-aligning timer fires just after every second boundary, so no seconds are skipped and there is no drift. The display refreshes immediately when a hidden tab becomes visible again.
