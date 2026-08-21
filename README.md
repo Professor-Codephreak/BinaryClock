@@ -13,6 +13,25 @@ An interactive 3D binary clock packaged as a self-contained `<binary-clock>` Web
 
 That's it — no build step, no dependencies. The component renders in shadow DOM (host-page styles cannot bleed in), floats above the page with `position: fixed`, and injects the VT323 Google Font link into the document head once (with a monospace fallback if offline).
 
+## Live in WordPress (reference installation)
+
+The clock is embedded live in a WordPress post on rage.pythai.net, published by mindX's AuthorAgent:
+**[Professor Codephreak Does It Again: a Binary Clock and a Text ↔ Binary Converter for the Curious Beginner](https://rage.pythai.net/professor-codephreak-binary-clock-binarytotext/)** (post 1408).
+
+No plugin, no hosting, no build: the post body loads the script straight from this repository through the jsDelivr CDN. This is the exact markup running on that page — paste it into any WordPress post/page whose author has `unfiltered_html` (or into a Custom HTML block):
+
+```html
+<script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-clock.js"></script>
+<binary-clock storage-key="rage-codephreak" scale="16" x="24" y="96"></binary-clock>
+```
+
+Notes for WordPress:
+
+* The element renders in shadow DOM, so theme CSS cannot break it; it floats (`position: fixed`) above the post, and readers can drag/tilt/resize it as usual.
+* Give each page its own `storage-key` so saved positions do not collide between posts.
+* `wpautop` leaves `<script>` and custom elements alone; keep the two tags on their own lines without blank lines between them.
+* Pin a tag or commit instead of `@main` (e.g. `@7e58b6e`) if you want the embed frozen.
+
 ## Interaction
 
 | Gesture | Action |
