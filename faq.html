@@ -145,13 +145,12 @@ clock.addEventListener('binary-clock-alarm', e =&gt; console.log(e.detail));</co
 &lt;binary-converter&gt;&lt;/binary-converter&gt;</code></pre>
 
         <h2>How do I put these on a WordPress page?</h2>
-        <p>Upload <code>binary-clock.js</code> and <code>binary-converter.js</code> to the Media Library (or your theme), then add one <strong>Custom HTML</strong> block. One clock plus the converter beats two clocks showing the same time:</p>
-        <pre><code>&lt;script src="/wp-content/uploads/binary-clock.js"&gt;&lt;/script&gt;
-&lt;script src="/wp-content/uploads/binary-converter.js"&gt;&lt;/script&gt;
-
-&lt;binary-clock storage-key="wp-main"&gt;&lt;/binary-clock&gt;
-&lt;binary-converter storage-key="wp-main" x="40" y="300" scale="18"&gt;&lt;/binary-converter&gt;</code></pre>
-        <p>Both widgets are <code>position: fixed</code> and float above the page, so the block can sit anywhere in the post. Give each instance its own <code>storage-key</code>.</p>
+        <p>Add a <strong>Custom HTML</strong> block that loads both scripts from the jsDelivr CDN &mdash; no plugin, no hosting, no build. One clock plus the converter, rather than a second clock repeating the same time:</p>
+        <pre><code>&lt;script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-clock.js"&gt;&lt;/script&gt;
+&lt;script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-converter.js"&gt;&lt;/script&gt;
+&lt;binary-clock storage-key="rage-codephreak" scale="16" x="24" y="96"&gt;&lt;/binary-clock&gt;
+&lt;binary-converter storage-key="rage-codephreak" scale="15" x="24" y="420"&gt;&lt;/binary-converter&gt;</code></pre>
+        <p>Both widgets are <code>position: fixed</code> and float above the post, so the block can sit anywhere in it. Give each page its own <code>storage-key</code> (the clock and converter can share one &mdash; they use separate storage namespaces). Keep the tags on their own lines without blank lines between them, so <code>wpautop</code> leaves them alone.</p>
 
         <h2>What is the opening image?</h2>
         <p>A field of 1s and 0s that repeats <strong>professor codephreak was here</strong> in 8-bit binary, over and over, as one continuous stream wrapped across every row &mdash; lit <span class="glow">1</span>s glowing, <code>0</code>s receding, the same way the clock face reads. Decode the first row with the converter and it spells the phrase. It is rendered by mindX&rsquo;s <code>artist.agent</code> <code>binary_field</code> skill, deterministically: the same message at the same size always produces the same image.</p>

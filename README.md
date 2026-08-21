@@ -18,19 +18,24 @@ That's it — no build step, no dependencies. The component renders in shadow DO
 The clock is embedded live in a WordPress post on rage.pythai.net, published by mindX's AuthorAgent:
 **[Professor Codephreak Does It Again: a Binary Clock and a Text ↔ Binary Converter for the Curious Beginner](https://rage.pythai.net/professor-codephreak-binary-clock-binarytotext/)** (post 1408).
 
-No plugin, no hosting, no build: the post body loads the script straight from this repository through the jsDelivr CDN. This is the exact markup running on that page — paste it into any WordPress post/page whose author has `unfiltered_html` (or into a Custom HTML block):
+No plugin, no hosting, no build: the post body loads the scripts straight from this repository through the jsDelivr CDN. Paste this into any WordPress post/page whose author has `unfiltered_html` (or into a Custom HTML block) — **one** clock plus the converter, rather than a second clock repeating the same time:
 
 ```html
 <script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-clock.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-converter.js"></script>
 <binary-clock storage-key="rage-codephreak" scale="16" x="24" y="96"></binary-clock>
+<binary-converter storage-key="rage-codephreak" scale="15" x="24" y="420"></binary-converter>
 ```
 
 Notes for WordPress:
 
-* The element renders in shadow DOM, so theme CSS cannot break it; it floats (`position: fixed`) above the post, and readers can drag/tilt/resize it as usual.
-* Give each page its own `storage-key` so saved positions do not collide between posts.
-* `wpautop` leaves `<script>` and custom elements alone; keep the two tags on their own lines without blank lines between them.
-* Pin a tag or commit instead of `@main` (e.g. `@7e58b6e`) if you want the embed frozen.
+* The elements render in shadow DOM, so theme CSS cannot break them; they float (`position: fixed`) above the post, and readers can drag/tilt/resize them as usual.
+* Give each page its own `storage-key` so saved positions do not collide between posts. The clock and converter can share one key — they use separate storage namespaces.
+* Dropping a second `<binary-clock>` on the page just shows the same time twice; `<binary-converter>` is the companion that earns its place beside it.
+* `wpautop` leaves `<script>` and custom elements alone; keep the tags on their own lines without blank lines between them.
+* Pin a tag or commit instead of `@main` (e.g. `@7e58b6e`) if you want the embed frozen. jsDelivr caches aggressively — a purge via `https://purge.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-clock.js` picks up a new push immediately.
+* `binary-field-og.png` works as the post's featured image.
+* Self-hosting instead of the CDN: upload both scripts to the Media Library and point the `src` at `/wp-content/uploads/…`.
 
 ## Interaction
 
@@ -100,20 +105,6 @@ customElements.get('binary-converter').toBinary('Hi');  // '01001000 01101001'
 customElements.get('binary-converter').toText('01001000 01101001'); // {text: 'Hi'}
 conv.addEventListener('binary-converter-change', (e) => console.log(e.detail));
 ```
-
-## Embedding in WordPress
-
-Upload `binary-clock.js` and `binary-converter.js` to the Media Library (or drop them in your theme), then add one **Custom HTML** block to the page — a single clock plus the converter, rather than two clocks showing the same time:
-
-```html
-<script src="/wp-content/uploads/binary-clock.js"></script>
-<script src="/wp-content/uploads/binary-converter.js"></script>
-
-<binary-clock storage-key="wp-main"></binary-clock>
-<binary-converter storage-key="wp-main" x="40" y="300" scale="18"></binary-converter>
-```
-
-Both widgets are `position: fixed` and float above the page, so the block can live anywhere in the post. Give each instance its own `storage-key` if the same page carries more than one. `binary-field-og.png` works as the post's featured image.
 
 ## Opening image
 
