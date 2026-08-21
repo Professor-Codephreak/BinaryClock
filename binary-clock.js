@@ -48,8 +48,10 @@
     const MIN_BASE = 12;
     const MAX_BASE = 64;
     const DRAG_THRESHOLD = 5;    // px of movement before a press becomes a drag
-    const HOLD_TO_ROTATE_MS = 400; // press-and-hold this long (without moving) to start rotating
-    const INITIAL_ROTATION = { x: -15, y: 30 };
+    const HOLD_TO_ROTATE_MS = 400; // press-and-hold this long (without moving) commits a gesture
+    const EDGE_BAND = 0.18;      // outer fraction of the face where press-and-hold grabs to move
+    const INITIAL_ROTATION = { x: 0, y: 0 };   // full frontal view
+    const LEGACY_ROTATION = { x: -15, y: 30 }; // old default tilt; migrated to frontal on load
     const ROTATE_SENSITIVITY = 0.4;
     const STORAGE_PREFIX = 'binary-clock:v1:';
     const FONT_LINK_ID = 'binary-clock-font-vt323';
@@ -82,6 +84,7 @@
         :host {
             --_c: var(--binary-clock-color, #00ff00);
             --_dim: var(--binary-clock-dim-color, #005000);
+            --_off: var(--binary-clock-zero-color, #00aa00);
             --_bg: var(--binary-clock-bg, rgba(0, 20, 0, 0.9));
             --_glow: var(--_c);
             --_hi: #aaffaa;
@@ -105,6 +108,7 @@
         :host(.light) {
             --_c: var(--binary-clock-color-light, #007700);
             --_dim: var(--binary-clock-dim-color-light, #77aa77);
+            --_off: var(--binary-clock-zero-color-light, #63a463);
             --_bg: var(--binary-clock-bg-light, rgba(240, 252, 240, 0.93));
             --_glow: rgba(0, 160, 0, 0.4);
             --_hi: #005500;
@@ -171,7 +175,7 @@
         button {
             background-color: transparent;
             border: 0.058em solid var(--_dim);
-            color: var(--_dim);
+            color: var(--_c); /* readable at rest; dim was invisible on the dark face */
             padding: 0.116em 0.347em;
             font-family: inherit;
             font-size: 0.6em;
@@ -190,10 +194,10 @@
             border-color: var(--_c);
             box-shadow: 0 0 0.29em var(--_glow);
         }
-        button:hover { color: var(--_c); border-color: var(--_c); }
+        button:hover { color: var(--_hi); border-color: var(--_c); }
         button.active:hover { color: var(--_hi); border-color: var(--_hi); }
         button:disabled { opacity: 0.45; cursor: default; }
-        button:disabled:hover { color: var(--_dim); border-color: var(--_dim); }
+        button:disabled:hover { color: var(--_c); border-color: var(--_dim); }
 
         .date-display {
             display: flex;
@@ -215,7 +219,7 @@
         /* Bit cells: 1s glow, 0s recede, punctuation stays quiet. */
         .bit { transition: color 0.35s ease, text-shadow 0.35s ease, opacity 0.35s ease; }
         .bit.on { color: var(--_c); text-shadow: 0 0 0.22em var(--_glow); }
-        .bit.off { color: var(--_dim); text-shadow: none; opacity: 0.85; }
+        .bit.off { color: var(--_off); text-shadow: none; }
         .bit.sep { color: var(--_dim); text-shadow: none; }
         .bit.aux { color: var(--_dim); text-shadow: none; font-size: 0.75em; letter-spacing: 0.05em; }
 
@@ -690,6 +694,14 @@
             this.addEventListener('pointercancel', (e) => this._onPointerUp(e));
             this.addEventListener('contextmenu', (e) => e.preventDefault());
             this.addEventListener('dragstart', (e) => e.preventDefault());
+            this.addEventListener('dblclick', (e) => {
+                // Double-click/tap snaps back to the full frontal view.
+                const path = e.composedPath();
+                if (path.some((n) => n.tagName === 'BUTTON' || n.tagName === 'INPUT' || n.tagName === 'SELECT')) return;
+                this._rot = { ...INITIAL_ROTATION };
+                this._applyRotation();
+                this._save();
+            });
         }
 
         // --- Lifecycle ---
@@ -842,7 +854,8 @@
             const base = saved?.base ?? attrScale;
             if (Number.isFinite(base)) this._base = Math.min(MAX_BASE, Math.max(MIN_BASE, base));
 
-            if (Number.isFinite(saved?.rotX) && Number.isFinite(saved?.rotY)) {
+            if (Number.isFinite(saved?.rotX) && Number.isFinite(saved?.rotY)
+                && !(saved.rotX === LEGACY_ROTATION.x && saved.rotY === LEGACY_ROTATION.y)) {
                 this._rot = { x: saved.rotX, y: saved.rotY }; // full 3D: no tilt clamp
             }
 
@@ -995,11 +1008,15 @@
             };
             if (this._drag.active) this._beginDrag();
             else if (mode === 'move') {
-                // Press-and-hold without moving converts the press into a 3D rotate.
+                // Press-and-hold commits a gesture by zone: the center tilts on
+                // axis, the outer edge band grabs the widget for drag-and-drop.
+                const fx = rect.width ? (e.clientX - rect.left) / rect.width : 0.5;
+                const fy = rect.height ? (e.clientY - rect.top) / rect.height : 0.5;
+                const inCenter = fx > EDGE_BAND && fx < 1 - EDGE_BAND && fy > EDGE_BAND && fy < 1 - EDGE_BAND;
                 this._drag.holdTimer = setTimeout(() => {
                     const d = this._drag;
                     if (!d || d.active) return;
-                    d.mode = 'rotate';
+                    if (inCenter) d.mode = 'rotate';
                     d.active = true;
                     this._beginDrag();
                     if (navigator.vibrate) navigator.vibrate(15);

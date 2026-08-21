@@ -16,7 +16,9 @@ That's it — no build step, no dependencies. The component renders in shadow DO
 | Gesture | Action |
 | :--- | :--- |
 | Drag the clock face | **Move** the widget (clamped to the viewport) |
-| Press-and-hold (~0.4s), then drag | **Rotate** in full 3D — no tilt limits; flipping past 90° reveals the back face |
+| Press-and-hold the **center** (~0.4s), then drag | **Tilt** on axis in full 3D — no limits; flipping past 90° reveals the back face |
+| Press-and-hold the **outer edges** (~0.4s) | **Grab** for drag-and-drop (explicit move) |
+| Double-click / double-tap | Snap back to the **full frontal** view (the default) |
 | Shift-drag or right-drag | **Rotate** (same full 3D) |
 | Top-left corner grip (dotted) | **Rotate** — touch-friendly |
 | Bottom-right corner grip (solid) | **Resize** — proportional scaling of the whole widget |
@@ -112,6 +114,8 @@ Set CSS custom properties on the element (or any ancestor):
 binary-clock {
     --binary-clock-color: #00ffff;                 /* primary glow color (dark theme) */
     --binary-clock-dim-color: #005050;             /* inactive labels/borders (dark theme) */
+    --binary-clock-zero-color: #00aaaa;            /* the 0 bits: readable but recessive (dark theme) */
+    --binary-clock-zero-color-light: #63a4a4;      /* light-theme 0 bits */
     --binary-clock-bg: rgba(0, 20, 20, 0.9);       /* face background (dark theme) */
     --binary-clock-color-light: #006666;           /* light-theme equivalents */
     --binary-clock-dim-color-light: #77aaaa;
@@ -190,7 +194,8 @@ The `DATE` button toggles a human-readable format instead — `Y: 2026  M: JUL  
 * Each widget establishes its own CSS `perspective` on the host element<br />
 * The clock face lives inside a `preserve-3d` wrapper whose `rotateX`/`rotateY` transform is updated during press-and-hold / Shift-drag / right-drag / grip-drag (sensitivity 0.4, both axes unclamped — full 3D)<br />
 * A styled back face (`rotateY(180deg)`) keeps the clock a solid object when flipped past 90° on either axis<br />
-* A press held ~0.4s without moving converts into a rotate (with a small vibration on devices that support it); moving before that commits to a move<br />
+* The default view is full frontal (`rotateX(0) rotateY(0)`); double-click/double-tap snaps back to it at any time<br />
+* A press held ~0.4s without moving commits a gesture by zone (with a small vibration where supported): the **center** of the face tilts on axis, the **outer ~18% edge band** grabs for drag-and-drop; moving before the hold elapses is always a plain move<br />
 * Plain drags move the widget via `left`/`top`, clamped to the viewport; the window `resize` event re-clamps it<br />
 * Resizing writes a single `--base-font-size` custom property — every internal dimension is in `em`, so the whole widget scales proportionally (12px–64px base)
 
