@@ -2,6 +2,8 @@
 
 An interactive 3D binary clock packaged as a self-contained `<binary-clock>` Web Component. Drop one script tag into **any** page and place the clock anywhere: drag it to move, press-and-hold (or Shift-drag / right-drag) to tilt it in 3D, and pull the corner grip to resize. Position, size, rotation, and display modes persist in `localStorage`.
 
+**Companion project:** [binarytotext](https://github.com/Professor-Codephreak/binarytotext) — convert text to binary and back in a terminal UI (and from the command line). It speaks the same 8-bit, space-separated dialect this clock displays, so it's the natural way to practice reading the rows.
+
 ## Quick Start (embed in any page)
 
 ```html
