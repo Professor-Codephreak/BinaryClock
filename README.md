@@ -65,6 +65,69 @@ The `ALM` button unfolds a panel with three rows, available in every display mod
 
 The `TZ` button unfolds a world-clock panel. `+ZONE` adds a row; each row has a dropdown of every IANA timezone (via `Intl.supportedValuesOf`) and a live `HH:MM` readout rendered in the **active display mode** — standard binary, BCD, or decimal — honoring the 12/24 toggle (dim AM/PM annotation in every encoding) and carrying a dim `+1`/`-1` marker when that zone's date differs from local. `X` removes a row; up to 10 zones, persisted per instance. Also settable via the `timezones` attribute (comma-separated) or the `timezones` property (array or string).
 
+## Text ↔ Binary Converter
+
+`binary-converter.js` ships a companion `<binary-converter>` widget in the same terminal face — the natural partner to the clock, and a drop-in replacement wherever a second clock instance was just showing the same time twice:
+
+```html
+<script src="binary-converter.js"></script>
+<binary-converter></binary-converter>
+```
+
+* **`SWAP`** flips direction between **`TXT→BIN`** and **`BIN→TXT`**, feeding the previous result back into the input — so a round trip is one click.
+* Conversion is live as you type; **`COPY`** puts the result on the clipboard, **`CLR`** empties the field.
+* It speaks the same 8-bit space-separated dialect as the clock and [binarytotext](https://github.com/Professor-Codephreak/binarytotext): `Hello` ↔ `01001000 01100101 01101100 01101100 01101111`.
+* Decoding accepts an unbroken stream too (`0100100001101001` → `Hi`), and reports the offending segment on bad input (`invalid binary segment -> '0110a101'`).
+* Encoding is UTF-8 byte-based, so every segment stays exactly 8 bits even for non-ASCII (`€` → 3 bytes) and round-trips cleanly.
+* Drag the frame to move, bottom-right grip to resize; the text field and buttons keep their native behavior. Position, scale, and direction persist per `storage-key`.
+
+| Attribute | Values | Description |
+| :--- | :--- | :--- |
+| `storage-key` | any string | localStorage namespace (`binary-converter:v1:<key>`) |
+| `mode` | `text2bin` \| `bin2text` | Initial direction (default `text2bin`) |
+| `theme` | `dark` \| `light` | Matches the clock's theme variables |
+| `x`, `y`, `scale` | numbers | Initial position and base font size (12–48, default 20) |
+| `no-persist` | boolean | Disable localStorage |
+
+```js
+const conv = document.querySelector('binary-converter');
+conv.mode = 'bin2text';
+conv.value = '01001000 01101001';   // sets the input; converts immediately
+conv.result;                        // 'Hi'
+
+// or convert without a widget, via the element's statics:
+customElements.get('binary-converter').toBinary('Hi');  // '01001000 01101001'
+customElements.get('binary-converter').toText('01001000 01101001'); // {text: 'Hi'}
+conv.addEventListener('binary-converter-change', (e) => console.log(e.detail));
+```
+
+## Embedding in WordPress
+
+Upload `binary-clock.js` and `binary-converter.js` to the Media Library (or drop them in your theme), then add one **Custom HTML** block to the page — a single clock plus the converter, rather than two clocks showing the same time:
+
+```html
+<script src="/wp-content/uploads/binary-clock.js"></script>
+<script src="/wp-content/uploads/binary-converter.js"></script>
+
+<binary-clock storage-key="wp-main"></binary-clock>
+<binary-converter storage-key="wp-main" x="40" y="300" scale="18"></binary-converter>
+```
+
+Both widgets are `position: fixed` and float above the page, so the block can live anywhere in the post. Give each instance its own `storage-key` if the same page carries more than one. `binary-field-og.png` works as the post's featured image.
+
+## Opening image
+
+`binary-field.png` (and `binary-field-og.png` at OpenGraph size) is a field of 1s and 0s that repeats **professor codephreak was here** in 8-bit binary, over and over, as one continuous stream wrapped across every row — lit `1`s glow, `0`s recede, exactly how the clock face reads. It is rendered by mindX's `artist.agent` **`binary_field`** skill:
+
+```python
+from agents.artist_agent import ArtistAgent
+art = await ArtistAgent().create_binary_field(
+    message="professor codephreak was here", width=1920, height=520,
+    palette="terminal", out_path="binary-field.png")
+```
+
+Deterministic (same message + size → same bytes), any size preset, `terminal` green or `cypherpunk` gold.
+
 ## Blocktime
 
 The `BLK` button unfolds a blocktime panel — the clock read from the chain's frame of reference:
@@ -226,8 +289,11 @@ Each instance saves `{position, scale, rotation, displayMode, hourMode}` under `
 ## File Structure
 ```txt
 .
-├── index.html         # Demo page with a single <binary-clock> instance
+├── index.html         # Demo page: one <binary-clock> + one <binary-converter>
 ├── faq.html           # FAQ: reading BIN/BCD, gestures, panels, embedding guide
+├── binary-converter.js # <binary-converter>: text ↔ binary with a SWAP toggle
+├── binary-field.png   # Opening image (artist.agent binary_field skill)
+├── binary-field-og.png # Same artwork at OpenGraph size (featured image)
 ├── binary-clock.js    # The entire widget: custom element, styles, clock logic,
 │                      # move/rotate/resize interaction, persistence, font loader
 └── README.md

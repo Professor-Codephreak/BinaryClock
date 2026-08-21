@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Binary Clock 3d — FAQ</title>
-    <meta name="description" content="FAQ for the Binary Clock 3d widget: reading standard binary and BCD time, gestures, panels, and embedding the clock in your own project.">
+    <meta name="description" content="FAQ for the Binary Clock 3d widget: reading standard binary and BCD time, gestures, panels, the text/binary converter, and embedding both in your own project or WordPress page.">
     <meta name="author" content="Gregory L. Magnusson">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -136,6 +136,26 @@ clock.addEventListener('binary-clock-alarm', e =&gt; console.log(e.detail));</co
 }</code></pre>
         <p>See the <a href="README.md">README</a> in the repository for the full attribute, API, and theming reference.</p>
 
+        <h2>What is the converter next to the clock?</h2>
+        <p><code>&lt;binary-converter&gt;</code> &mdash; a companion widget in the same terminal face that converts text to binary and back. <code>SWAP</code> flips the direction between <code>TXT&rarr;BIN</code> and <code>BIN&rarr;TXT</code> and feeds the previous result back in, so a round trip is one click; <code>COPY</code> takes the result, <code>CLR</code> empties the field. It speaks exactly the dialect the clock displays:</p>
+        <pre><code>Hello  &rarr;  01001000 01100101 01101100 01101100 01101111
+01110000 01110010 01101111 01100110  &rarr;  prof</code></pre>
+        <p>Paste an unbroken stream and it chunks it into bytes; feed it something invalid and it names the offending segment. Encoding is UTF-8 byte-based, so every segment stays exactly 8 bits even for non-ASCII characters.</p>
+        <pre><code>&lt;script src="binary-converter.js"&gt;&lt;/script&gt;
+&lt;binary-converter&gt;&lt;/binary-converter&gt;</code></pre>
+
+        <h2>How do I put these on a WordPress page?</h2>
+        <p>Upload <code>binary-clock.js</code> and <code>binary-converter.js</code> to the Media Library (or your theme), then add one <strong>Custom HTML</strong> block. One clock plus the converter beats two clocks showing the same time:</p>
+        <pre><code>&lt;script src="/wp-content/uploads/binary-clock.js"&gt;&lt;/script&gt;
+&lt;script src="/wp-content/uploads/binary-converter.js"&gt;&lt;/script&gt;
+
+&lt;binary-clock storage-key="wp-main"&gt;&lt;/binary-clock&gt;
+&lt;binary-converter storage-key="wp-main" x="40" y="300" scale="18"&gt;&lt;/binary-converter&gt;</code></pre>
+        <p>Both widgets are <code>position: fixed</code> and float above the page, so the block can sit anywhere in the post. Give each instance its own <code>storage-key</code>.</p>
+
+        <h2>What is the opening image?</h2>
+        <p>A field of 1s and 0s that repeats <strong>professor codephreak was here</strong> in 8-bit binary, over and over, as one continuous stream wrapped across every row &mdash; lit <span class="glow">1</span>s glowing, <code>0</code>s receding, the same way the clock face reads. Decode the first row with the converter and it spells the phrase. It is rendered by mindX&rsquo;s <code>artist.agent</code> <code>binary_field</code> skill, deterministically: the same message at the same size always produces the same image.</p>
+
         <h2>Where can I practice reading binary?</h2>
         <p>Its companion project <a href="https://github.com/Professor-Codephreak/binarytotext">binarytotext</a> converts text to binary and back in a terminal UI (plus standalone Python CLIs). It speaks the same 8-bit, space-separated dialect this clock displays &mdash; so you can decode a row by hand, then paste it in to check yourself:</p>
         <pre><code>bin2text 01001000 01100101 01101100 01101100 01101111
@@ -150,6 +170,8 @@ Text: Hello</code></pre>
     </main>
 
     <script src="binary-clock.js?v=8"></script>
+    <script src="binary-converter.js?v=1"></script>
     <binary-clock storage-key="faq" scale="16" x="40" y="120"></binary-clock>
+    <binary-converter storage-key="faq" scale="15" x="40" y="420"></binary-converter>
 </body>
 </html>
