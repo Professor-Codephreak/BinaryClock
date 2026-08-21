@@ -23,8 +23,8 @@ No plugin, no hosting, no build: the post body loads the scripts straight from t
 ```html
 <script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-clock.js"></script>
 <script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-converter.js"></script>
-<binary-clock storage-key="rage-codephreak" scale="16" x="24" y="96"></binary-clock>
-<binary-converter storage-key="rage-codephreak" scale="15" x="24" y="420"></binary-converter>
+<binary-clock storage-key="rage-codephreak"></binary-clock>
+<binary-converter storage-key="rage-codephreak" scale="16" x="24" y="420"></binary-converter>
 ```
 
 Notes for WordPress:

@@ -148,8 +148,9 @@ clock.addEventListener('binary-clock-alarm', e =&gt; console.log(e.detail));</co
         <p>Add a <strong>Custom HTML</strong> block that loads both scripts from the jsDelivr CDN &mdash; no plugin, no hosting, no build. One clock plus the converter, rather than a second clock repeating the same time:</p>
         <pre><code>&lt;script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-clock.js"&gt;&lt;/script&gt;
 &lt;script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-converter.js"&gt;&lt;/script&gt;
-&lt;binary-clock storage-key="rage-codephreak" scale="16" x="24" y="96"&gt;&lt;/binary-clock&gt;
-&lt;binary-converter storage-key="rage-codephreak" scale="15" x="24" y="420"&gt;&lt;/binary-converter&gt;</code></pre>
+&lt;binary-clock storage-key="rage-codephreak"&gt;&lt;/binary-clock&gt;
+&lt;binary-converter storage-key="rage-codephreak" scale="16" x="24" y="420"&gt;&lt;/binary-converter&gt;</code></pre>
+        <p><strong>One</strong> clock element is enough &mdash; a second instance only repeats the same time at a different size. Leave the <code>scale</code> attribute off the clock to get the regular size.</p>
         <p>Both widgets are <code>position: fixed</code> and float above the post, so the block can sit anywhere in it. Give each page its own <code>storage-key</code> (the clock and converter can share one &mdash; they use separate storage namespaces). Keep the tags on their own lines without blank lines between them, so <code>wpautop</code> leaves them alone.</p>
 
         <h2>What is the opening image?</h2>
@@ -170,7 +171,6 @@ Text: Hello</code></pre>
 
     <script src="binary-clock.js?v=8"></script>
     <script src="binary-converter.js?v=1"></script>
-    <binary-clock storage-key="faq" scale="16" x="40" y="120"></binary-clock>
-    <binary-converter storage-key="faq" scale="15" x="40" y="420"></binary-converter>
+    <binary-converter storage-key="faq" scale="16" x="40" y="140"></binary-converter>
 </body>
 </html>
