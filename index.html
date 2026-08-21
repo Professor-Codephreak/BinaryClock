@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Binary Clock 3d</title>
-    <meta name="description" content="An interactive 3D binary clock widget (switchable BCD/Standard Binary & 12/24 Hour) with a terminal aesthetic. Drag to move, Shift-drag to rotate, corner grip to resize.">
+    <meta name="description" content="An interactive 3D binary clock widget (switchable BCD/Standard Binary & 12/24 Hour) with a terminal aesthetic. Drag to move, press-and-hold to rotate in full 3D, corner grip to resize.">
     <meta name="author" content="Gregory L. Magnusson">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,11 +31,10 @@
     </style>
 </head>
 <body>
-    <p class="hints">drag to move &middot; shift-drag / right-drag to rotate &middot; corner grips: rotate (top-left) / resize (bottom-right) &middot; buttons cycle BIN/BCD/DEC &amp; toggle 12/24, DATE, theme &middot; ALM opens alarm/countdown/stopwatch &middot; TZ opens world clock &middot; BLK opens blocktime (Ethereum head block + Unix epoch)</p>
+    <p class="hints">drag to move &middot; press-and-hold (or shift-drag / right-drag) to rotate in full 3D &middot; corner grips: rotate (top-left) / resize (bottom-right) &middot; buttons cycle BIN/BCD/DEC &amp; toggle 12/24, DATE, theme &middot; ALM opens alarm/countdown/stopwatch &middot; TZ opens world clock &middot; BLK opens blocktime (Ethereum head block + Unix epoch)</p>
 
     <script src="binary-clock.js"></script>
 
     <binary-clock storage-key="main"></binary-clock>
-    <binary-clock storage-key="second" display-mode="bcd" hour-mode="12" x="40" y="40" scale="20"></binary-clock>
 </body>
 </html>

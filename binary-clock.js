@@ -48,6 +48,7 @@
     const MIN_BASE = 12;
     const MAX_BASE = 64;
     const DRAG_THRESHOLD = 5;    // px of movement before a press becomes a drag
+    const HOLD_TO_ROTATE_MS = 400; // press-and-hold this long (without moving) to start rotating
     const INITIAL_ROTATION = { x: -15, y: 30 };
     const ROTATE_SENSITIVITY = 0.4;
     const STORAGE_PREFIX = 'binary-clock:v1:';
@@ -112,6 +113,7 @@
         :host(.dragging) { cursor: grabbing; }
 
         .cube {
+            position: relative;
             transform-style: preserve-3d;
             transition: transform 0.5s ease-out;
         }
@@ -130,6 +132,33 @@
             transition: box-shadow 0.25s ease-out;
         }
         :host(.dragging-move) .clock-face { box-shadow: 0 0 0.9em var(--_glow); }
+
+        /* Back face: keeps the clock a solid object through full 3D rotation. */
+        .clock-back {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.25em;
+            border: 0.069em solid var(--_c);
+            background-color: var(--_bg);
+            box-shadow: 0 0 0.52em var(--_glow);
+            transform: rotateY(180deg) translateZ(1px);
+            backface-visibility: hidden;
+        }
+        .clock-back .back-mark {
+            font-size: 1.8em;
+            letter-spacing: 0.35em;
+            margin-right: -0.35em;
+            text-shadow: 0 0 0.3em var(--_glow);
+        }
+        .clock-back .back-sub {
+            font-size: 0.6em;
+            color: var(--_dim);
+            letter-spacing: 0.17em;
+        }
 
         .toggle-container {
             position: absolute;
@@ -316,9 +345,9 @@
             0%, 100% { box-shadow: 0 0 0.52em var(--_glow); }
             50% { box-shadow: 0 0 1.6em var(--_glow); }
         }
-        :host(.ringing) .clock-face { animation: bc-ring 0.6s ease-in-out infinite; }
+        :host(.ringing) .clock-face, :host(.ringing) .clock-back { animation: bc-ring 0.6s ease-in-out infinite; }
         @media (prefers-reduced-motion: reduce) {
-            :host(.ringing) .clock-face { animation: none; }
+            :host(.ringing) .clock-face, :host(.ringing) .clock-back { animation: none; }
         }
 
         .handle {
@@ -389,8 +418,12 @@
                     <div class="blk-row"><span class="label" title="Unix epoch, live">U:</span><span class="blk-value" id="blk-epoch">...</span></div>
                 </div>
             </div>
+            <div class="clock-back" aria-hidden="true">
+                <span class="back-mark">10</span>
+                <span class="back-sub">&lt;binary-clock/&gt;</span>
+            </div>
         </div>
-        <div class="handle rotate" title="Drag to rotate (or Shift-drag / right-drag anywhere)"></div>
+        <div class="handle rotate" title="Drag to rotate (or press-and-hold / Shift-drag / right-drag anywhere)"></div>
         <div class="handle resize" title="Drag to resize"></div>
     `;
 
@@ -810,7 +843,7 @@
             if (Number.isFinite(base)) this._base = Math.min(MAX_BASE, Math.max(MIN_BASE, base));
 
             if (Number.isFinite(saved?.rotX) && Number.isFinite(saved?.rotY)) {
-                this._rot = { x: Math.max(-90, Math.min(90, saved.rotX)), y: saved.rotY };
+                this._rot = { x: saved.rotX, y: saved.rotY }; // full 3D: no tilt clamp
             }
 
             const x = saved?.x ?? attrX;
@@ -957,9 +990,21 @@
                 startRot: { ...this._rot },
                 startBase: this._base,
                 centerX: rect.left + rect.width / 2,
-                centerY: rect.top + rect.height / 2
+                centerY: rect.top + rect.height / 2,
+                holdTimer: null
             };
             if (this._drag.active) this._beginDrag();
+            else if (mode === 'move') {
+                // Press-and-hold without moving converts the press into a 3D rotate.
+                this._drag.holdTimer = setTimeout(() => {
+                    const d = this._drag;
+                    if (!d || d.active) return;
+                    d.mode = 'rotate';
+                    d.active = true;
+                    this._beginDrag();
+                    if (navigator.vibrate) navigator.vibrate(15);
+                }, HOLD_TO_ROTATE_MS);
+            }
             this.setPointerCapture(e.pointerId);
             e.preventDefault();
         }
@@ -972,6 +1017,7 @@
 
             if (!d.active) {
                 if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return; // still a click, not a drag
+                clearTimeout(d.holdTimer); // moving early commits to a move, not a hold-rotate
                 d.active = true;
                 this._beginDrag();
             }
@@ -981,7 +1027,7 @@
                 this._applyPos();
             } else if (d.mode === 'rotate') {
                 this._rot.y = d.startRot.y + dx * ROTATE_SENSITIVITY;
-                this._rot.x = Math.max(-90, Math.min(90, d.startRot.x - dy * ROTATE_SENSITIVITY));
+                this._rot.x = d.startRot.x - dy * ROTATE_SENSITIVITY; // unclamped: full 3D
                 this._applyRotation();
             } else { // resize: scale by diagonal displacement from the widget center
                 const startDiag = Math.hypot(d.startX - d.centerX, d.startY - d.centerY) || 1;
@@ -997,6 +1043,7 @@
         _onPointerUp(e) {
             const d = this._drag;
             if (!d || e.pointerId !== d.pointerId) return;
+            clearTimeout(d.holdTimer);
             const wasActive = d.active;
             this._drag = null;
             this._endDrag();

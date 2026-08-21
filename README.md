@@ -1,6 +1,6 @@
 # JavaScript Binary Clock Widget (BCD & Binary Date)
 
-An interactive 3D binary clock packaged as a self-contained `<binary-clock>` Web Component. Drop one script tag into **any** page and place the clock anywhere: drag it to move, Shift-drag (or right-drag) to rotate it in 3D, and pull the corner grip to resize. Position, size, rotation, and display modes persist in `localStorage`.
+An interactive 3D binary clock packaged as a self-contained `<binary-clock>` Web Component. Drop one script tag into **any** page and place the clock anywhere: drag it to move, press-and-hold (or Shift-drag / right-drag) to rotate it in full 3D — it has a real back face — and pull the corner grip to resize. Position, size, rotation, and display modes persist in `localStorage`.
 
 ## Quick Start (embed in any page)
 
@@ -16,7 +16,8 @@ That's it — no build step, no dependencies. The component renders in shadow DO
 | Gesture | Action |
 | :--- | :--- |
 | Drag the clock face | **Move** the widget (clamped to the viewport) |
-| Shift-drag or right-drag | **Rotate** in 3D (X clamped to ±90°) |
+| Press-and-hold (~0.4s), then drag | **Rotate** in full 3D — no tilt limits; flipping past 90° reveals the back face |
+| Shift-drag or right-drag | **Rotate** (same full 3D) |
 | Top-left corner grip (dotted) | **Rotate** — touch-friendly |
 | Bottom-right corner grip (solid) | **Resize** — proportional scaling of the whole widget |
 | `BIN`/`BCD`/`DEC` button | Cycle the time display: Standard Binary → BCD → Decimal (readable digital time) |
@@ -187,7 +188,9 @@ The `DATE` button toggles a human-readable format instead — `Y: 2026  M: JUL  
 ### 3D Interaction
 
 * Each widget establishes its own CSS `perspective` on the host element<br />
-* The clock face lives inside a `preserve-3d` wrapper whose `rotateX`/`rotateY` transform is updated during Shift-drag / right-drag / grip-drag (sensitivity 0.4, X clamped to ±90°)<br />
+* The clock face lives inside a `preserve-3d` wrapper whose `rotateX`/`rotateY` transform is updated during press-and-hold / Shift-drag / right-drag / grip-drag (sensitivity 0.4, both axes unclamped — full 3D)<br />
+* A styled back face (`rotateY(180deg)`) keeps the clock a solid object when flipped past 90° on either axis<br />
+* A press held ~0.4s without moving converts into a rotate (with a small vibration on devices that support it); moving before that commits to a move<br />
 * Plain drags move the widget via `left`/`top`, clamped to the viewport; the window `resize` event re-clamps it<br />
 * Resizing writes a single `--base-font-size` custom property — every internal dimension is in `em`, so the whole widget scales proportionally (12px–64px base)
 
@@ -198,7 +201,7 @@ Each instance saves `{position, scale, rotation, displayMode, hourMode}` under `
 ## File Structure
 ```txt
 .
-├── index.html         # Demo page with two <binary-clock> instances
+├── index.html         # Demo page with a single <binary-clock> instance
 ├── binary-clock.js    # The entire widget: custom element, styles, clock logic,
 │                      # move/rotate/resize interaction, persistence, font loader
 └── README.md
