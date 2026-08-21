@@ -191,10 +191,10 @@
             word-break: break-all;
         }
 
-        /* Bit cells: 1s glow, 0s recede, punctuation stays quiet. */
+        /* Bit cells: 0s and 1s identical in brightness and glow; annotations stay quiet. */
         .bit { transition: color 0.35s ease, text-shadow 0.35s ease, opacity 0.35s ease; }
         .bit.on { color: var(--_c); text-shadow: 0 0 0.22em var(--_glow); }
-        .bit.off { color: var(--_off); text-shadow: none; }
+        .bit.off { color: var(--_off); text-shadow: 0 0 0.22em var(--_glow); }
         .bit.sep { color: var(--_dim); text-shadow: none; }
         .bit.aux { color: var(--_dim); text-shadow: none; font-size: 0.75em; letter-spacing: 0.05em; }
 
