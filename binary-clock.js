@@ -675,7 +675,23 @@
         // --- Lifecycle ---
 
         connectedCallback() {
-            if (this._inertProse || this._isProseMention()) return;
+            if (this._inertProse) return;
+            // A prose mention can upgrade before the rest of the document is
+            // parsed, so the "is there another clock?" test would run too
+            // early. Defer the verdict to DOMContentLoaded in that case.
+            if (this._looksLikeProse()) {
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', () => {
+                        if (this.isConnected && !this._isProseMention()) this._boot();
+                    }, { once: true });
+                    return;
+                }
+                if (this._isProseMention()) return;
+            }
+            this._boot();
+        }
+
+        _boot() {
             ensureFontLoaded();
             if (!this._initialized) {
                 this._initialized = true;
@@ -713,13 +729,17 @@
          * AND is not the only clock on the page. A page that means to show a
          * clock always still shows one.
          */
-        _isProseMention() {
+        /** Attribute-less and sitting inline among sentences — a prose suspect. */
+        _looksLikeProse() {
             if (this.attributes.length > 0) return false;
-            if (document.querySelectorAll('binary-clock').length < 2) return false;
             const parent = this.parentElement;
             if (!parent) return false;
-            const prose = (parent.textContent || '').trim();
-            if (prose.length < 24) return false;
+            return (parent.textContent || '').trim().length >= 24;
+        }
+
+        _isProseMention() {
+            if (!this._looksLikeProse()) return false;
+            if (document.querySelectorAll('binary-clock').length < 2) return false;
             this._inertProse = true;
             this.hidden = true;
             console.warn('<binary-clock>: ignoring an attribute-less instance inside a text' +
