@@ -675,6 +675,7 @@
         // --- Lifecycle ---
 
         connectedCallback() {
+            if (this._inertProse || this._isProseMention()) return;
             ensureFontLoaded();
             if (!this._initialized) {
                 this._initialized = true;
@@ -699,6 +700,33 @@
             this._tick();
             this._updateStopwatchUI(); // restarts the 100ms refresh if running (also after re-append)
             if (!this._blkPanel.hidden) this._startBlockPolling(); // resume after re-append
+        }
+
+        /**
+         * Guard against an unescaped tag name in prose becoming a real widget.
+         * Writing "the <binary-clock> Web Component" in a CMS field without
+         * escaping the angle brackets makes the browser build a live clock in
+         * the middle of the sentence — a floating widget nobody asked for.
+         *
+         * Deliberately narrow, so a real embed is never suppressed: it only
+         * skips an instance that has NO attributes, sits inline among prose,
+         * AND is not the only clock on the page. A page that means to show a
+         * clock always still shows one.
+         */
+        _isProseMention() {
+            if (this.attributes.length > 0) return false;
+            if (document.querySelectorAll('binary-clock').length < 2) return false;
+            const parent = this.parentElement;
+            if (!parent) return false;
+            const prose = (parent.textContent || '').trim();
+            if (prose.length < 24) return false;
+            this._inertProse = true;
+            this.hidden = true;
+            console.warn('<binary-clock>: ignoring an attribute-less instance inside a text' +
+                ' paragraph — it looks like an unescaped tag name in prose. Write' +
+                ' &lt;binary-clock&gt; to show the tag as text, or give the element an' +
+                ' attribute (e.g. storage-key) to render it deliberately.');
+            return true;
         }
 
         disconnectedCallback() {
