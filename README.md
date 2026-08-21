@@ -23,7 +23,7 @@ That's it — no build step, no dependencies. The component renders in shadow DO
 | Top-left corner grip (dotted) | **Rotate** — touch-friendly |
 | Bottom-right corner grip (solid) | **Resize** — proportional scaling of the whole widget |
 | `BIN`/`BCD`/`DEC` button | Cycle the time display: Standard Binary → BCD → Decimal (readable digital time) |
-| Hour-format button | Toggle 12/24 hour format (label shows the target mode in the active encoding) |
+| `12H`/`24H` button | Toggle 12/24 hour format in every display mode (label shows the format it switches to) |
 | `DATE` button | Toggle the date row between binary (default) and human-readable (`Y: 2026 M: JUL D: 13`) |
 | `LHT`/`DRK` button | Toggle dark/light theme (label shows the theme it switches to) |
 | `ALM` button | Show/hide the alarm/countdown/stopwatch panel (glows while an alarm is armed, a countdown is running, or the clock is ringing) |
@@ -177,8 +177,8 @@ The `DATE` button toggles a human-readable format instead — `Y: 2026  M: JUL  
 
 --> **Hour Format (12/24):**
     * Internal state defaults to 24-hour mode<br />
-    * In 12-hour mode the raw hour (0-23) is converted to the 1-12 range<br />
-    * The toggle button displays the *other* mode's value ("12" or "24") as its label, rendered in the currently active encoding (e.g. `1100` in standard binary, `0001 0010` in BCD)<br />
+    * In 12-hour mode the raw hour (0-23) is converted to the 1-12 range, with a dim AM/PM annotation in every encoding<br />
+    * The `12H`/`24H` button toggles the format in **all** display modes — 24h binary, 12h binary, 24h/12h BCD, and 24h/12h decimal — and is labeled with the format it switches to<br />
 --> **Time Display (Binary/BCD/Decimal):**<br />
     * **Standard Binary (default):** the full H/M/S values are converted to base-2, each padded to one 8-position byte (`15:08:26` → `H: 00001111  M: 00001000  S: 00011010`); equal widths keep the place-value columns aligned across the three rows, and the world-clock and blocktime rows use the same byte width<br />
     * **BCD:** each decimal digit is converted to its own 4-bit group, displayed with a space between digits<br />
@@ -206,6 +206,7 @@ Each instance saves `{position, scale, rotation, displayMode, hourMode}` under `
 ```txt
 .
 ├── index.html         # Demo page with a single <binary-clock> instance
+├── faq.html           # FAQ: reading BIN/BCD, gestures, panels, embedding guide
 ├── binary-clock.js    # The entire widget: custom element, styles, clock logic,
 │                      # move/rotate/resize interaction, persistence, font loader
 └── README.md

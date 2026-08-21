@@ -16,15 +16,14 @@
     const DAY_BITS = 5;
     const TIME_STD_BITS = 8; // H/M/S each render as one 8-position byte in standard binary
 
-    // --- Binary/BCD/Decimal Representations for Button Labels ---
-    const HOUR_MODE_VALUES = {
-        '12': { std: '1100',  bcd: '0001 0010', dec: '12' }, // Represents "12"
-        '24': { std: '11000', bcd: '0010 0100', dec: '24' }  // Represents "24"
-    };
-
     // Display modes cycle in this order; 'binary' is the default.
     const DISPLAY_MODES = ['binary', 'bcd', 'time'];
     const DISPLAY_MODE_LABELS = { binary: 'BIN', bcd: 'BCD', time: 'DEC' };
+    const DISPLAY_MODE_TITLES = {
+        binary: 'BIN — standard binary: hours, minutes, and seconds each shown as one 8-bit byte (e.g. 22 = 00010110). Click for BCD.',
+        bcd: 'BCD — binary-coded decimal: each decimal digit shown as its own 4-bit group (e.g. 22 = 0010 0010). Click for DEC.',
+        time: 'DEC — plain decimal digital readout (e.g. 22). Click for BIN (standard binary).'
+    };
 
     const DATE_MODES = ['binary', 'human'];
     const THEMES = ['dark', 'light'];
@@ -365,7 +364,7 @@
                     <button id="toggle-alarm-btn" title="Show/Hide Alarm Panel">ALM</button>
                     <button id="toggle-theme-btn" title="Toggle Dark/Light Theme">LHT</button>
                     <button id="toggle-date-btn" title="Toggle Binary / Human-Readable Date">DATE</button>
-                    <button id="toggle-hour-mode-btn" title="Toggle 12/24 Hour Format">1100</button>
+                    <button id="toggle-hour-mode-btn" title="Toggle 12/24 Hour Format">12H</button>
                     <button id="toggle-mode-btn" title="Cycle Time Display: Binary / BCD / Decimal">BIN</button>
                 </div>
                 <div class="date-display">
@@ -1054,7 +1053,6 @@
             if (!DISPLAY_MODES.includes(mode) || mode === this._displayMode) return;
             this._displayMode = mode;
             this._updateBcdButtonAppearance();
-            this._updateHourButtonText();
             this._updateClock();
             this._save();
             this._emitChange();
@@ -1520,9 +1518,10 @@
             }));
         }
 
-        /** Updates the display-mode button's label and active appearance. */
+        /** Updates the display-mode button's label, hover explanation, and active appearance. */
         _updateBcdButtonAppearance() {
             this._toggleBcdBtn.textContent = DISPLAY_MODE_LABELS[this._displayMode];
+            this._toggleBcdBtn.title = DISPLAY_MODE_TITLES[this._displayMode];
             this._toggleBcdBtn.classList.toggle('active', this._displayMode !== 'binary');
         }
 
@@ -1531,13 +1530,9 @@
             this._toggleDateBtn.classList.toggle('active', this._dateMode === 'human');
         }
 
-        /** Updates the 12/24 toggle button's text based on BOTH hourMode and displayMode. */
+        /** The 12/24 button is labeled with the hour format it will switch TO. */
         _updateHourButtonText() {
-            // The button shows the mode it will switch TO, in the active encoding.
-            const targetModeValue = (this._hourMode === '24') ? '12' : '24';
-            const formatType = (this._displayMode === 'bcd') ? 'bcd'
-                : (this._displayMode === 'time') ? 'dec' : 'std';
-            this._toggleHourBtn.textContent = HOUR_MODE_VALUES[targetModeValue][formatType];
+            this._toggleHourBtn.textContent = (this._hourMode === '24') ? '12H' : '24H';
         }
 
         // --- Clock ---

@@ -28,12 +28,26 @@
             letter-spacing: 1px;
             pointer-events: none;
         }
+        .faq-link {
+            position: fixed;
+            top: 12px;
+            right: 16px;
+            font-size: 1.2rem;
+            letter-spacing: 1px;
+            color: #00cc00;
+            text-decoration: none;
+            border: 1px solid #005000;
+            border-radius: 3px;
+            padding: 0.1rem 0.55rem;
+        }
+        .faq-link:hover { color: #aaffaa; border-color: #00ff00; text-shadow: 0 0 0.3rem #00ff00; }
     </style>
 </head>
 <body>
+    <a class="faq-link" href="faq.html" title="How to read the clock and embed it in your own project">FAQ</a>
     <p class="hints">drag to move &middot; press-and-hold the center to tilt (stops at &plusmn;80&deg;) &middot; press-and-hold the edges to grab &amp; drop &middot; double-click to face front &middot; corner grips: rotate (top-left) / resize (bottom-right) &middot; buttons cycle BIN/BCD/DEC &amp; toggle 12/24, DATE, theme &middot; ALM opens alarm/countdown/stopwatch &middot; TZ opens world clock &middot; BLK opens blocktime (Ethereum head block + Unix epoch)</p>
 
-    <script src="binary-clock.js?v=7"></script>
+    <script src="binary-clock.js?v=8"></script>
 
     <binary-clock storage-key="main"></binary-clock>
 </body>
