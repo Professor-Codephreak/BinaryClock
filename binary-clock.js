@@ -50,6 +50,7 @@
     const DRAG_THRESHOLD = 5;    // px of movement before a press becomes a drag
     const HOLD_TO_ROTATE_MS = 400; // press-and-hold this long (without moving) commits a gesture
     const EDGE_BAND = 0.18;      // outer fraction of the face where press-and-hold grabs to move
+    const TILT_LIMIT = 80;       // deg, both axes; stops short of edge-on so the face never vanishes
     const INITIAL_ROTATION = { x: 0, y: 0 };   // full frontal view
     const LEGACY_ROTATION = { x: -15, y: 30 }; // old default tilt; migrated to frontal on load
     const ROTATE_SENSITIVITY = 0.4;
@@ -84,7 +85,7 @@
         :host {
             --_c: var(--binary-clock-color, #00ff00);
             --_dim: var(--binary-clock-dim-color, #005000);
-            --_off: var(--binary-clock-zero-color, #00aa00);
+            --_off: var(--binary-clock-zero-color, var(--_c));
             --_bg: var(--binary-clock-bg, rgba(0, 20, 0, 0.9));
             --_glow: var(--_c);
             --_hi: #aaffaa;
@@ -108,7 +109,7 @@
         :host(.light) {
             --_c: var(--binary-clock-color-light, #007700);
             --_dim: var(--binary-clock-dim-color-light, #77aa77);
-            --_off: var(--binary-clock-zero-color-light, #63a463);
+            --_off: var(--binary-clock-zero-color-light, var(--_c));
             --_bg: var(--binary-clock-bg-light, rgba(240, 252, 240, 0.93));
             --_glow: rgba(0, 160, 0, 0.4);
             --_hi: #005500;
@@ -137,33 +138,6 @@
         }
         :host(.dragging-move) .clock-face { box-shadow: 0 0 0.9em var(--_glow); }
 
-        /* Back face: keeps the clock a solid object through full 3D rotation. */
-        .clock-back {
-            position: absolute;
-            inset: 0;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 0.25em;
-            border: 0.069em solid var(--_c);
-            background-color: var(--_bg);
-            box-shadow: 0 0 0.52em var(--_glow);
-            transform: rotateY(180deg) translateZ(1px);
-            backface-visibility: hidden;
-        }
-        .clock-back .back-mark {
-            font-size: 1.8em;
-            letter-spacing: 0.35em;
-            margin-right: -0.35em;
-            text-shadow: 0 0 0.3em var(--_glow);
-        }
-        .clock-back .back-sub {
-            font-size: 0.6em;
-            color: var(--_dim);
-            letter-spacing: 0.17em;
-        }
-
         .toggle-container {
             position: absolute;
             top: 0.278em;
@@ -174,8 +148,9 @@
         }
         button {
             background-color: transparent;
-            border: 0.058em solid var(--_dim);
-            color: var(--_c); /* readable at rest; dim was invisible on the dark face */
+            border: 0.058em solid var(--_c);
+            color: var(--_c);
+            text-shadow: 0 0 0.22em var(--_glow); /* as visible as the lit bits */
             padding: 0.116em 0.347em;
             font-family: inherit;
             font-size: 0.6em;
@@ -194,10 +169,10 @@
             border-color: var(--_c);
             box-shadow: 0 0 0.29em var(--_glow);
         }
-        button:hover { color: var(--_hi); border-color: var(--_c); }
+        button:hover { color: var(--_hi); border-color: var(--_hi); }
         button.active:hover { color: var(--_hi); border-color: var(--_hi); }
         button:disabled { opacity: 0.45; cursor: default; }
-        button:disabled:hover { color: var(--_c); border-color: var(--_dim); }
+        button:disabled:hover { color: var(--_c); border-color: var(--_c); }
 
         .date-display {
             display: flex;
@@ -349,9 +324,9 @@
             0%, 100% { box-shadow: 0 0 0.52em var(--_glow); }
             50% { box-shadow: 0 0 1.6em var(--_glow); }
         }
-        :host(.ringing) .clock-face, :host(.ringing) .clock-back { animation: bc-ring 0.6s ease-in-out infinite; }
+        :host(.ringing) .clock-face { animation: bc-ring 0.6s ease-in-out infinite; }
         @media (prefers-reduced-motion: reduce) {
-            :host(.ringing) .clock-face, :host(.ringing) .clock-back { animation: none; }
+            :host(.ringing) .clock-face { animation: none; }
         }
 
         .handle {
@@ -421,10 +396,6 @@
                     <div class="blk-row"><span class="label" title="Head block timestamp as local clock time">T:</span><span class="blk-value" id="blk-time">...</span></div>
                     <div class="blk-row"><span class="label" title="Unix epoch, live">U:</span><span class="blk-value" id="blk-epoch">...</span></div>
                 </div>
-            </div>
-            <div class="clock-back" aria-hidden="true">
-                <span class="back-mark">10</span>
-                <span class="back-sub">&lt;binary-clock/&gt;</span>
             </div>
         </div>
         <div class="handle rotate" title="Drag to rotate (or press-and-hold / Shift-drag / right-drag anywhere)"></div>
@@ -856,7 +827,8 @@
 
             if (Number.isFinite(saved?.rotX) && Number.isFinite(saved?.rotY)
                 && !(saved.rotX === LEGACY_ROTATION.x && saved.rotY === LEGACY_ROTATION.y)) {
-                this._rot = { x: saved.rotX, y: saved.rotY }; // full 3D: no tilt clamp
+                const lim = (v) => Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, v));
+                this._rot = { x: lim(saved.rotX), y: lim(saved.rotY) };
             }
 
             const x = saved?.x ?? attrX;
@@ -1043,8 +1015,9 @@
                 this._pos = this._clampPos({ x: d.startPos.x + dx, y: d.startPos.y + dy });
                 this._applyPos();
             } else if (d.mode === 'rotate') {
-                this._rot.y = d.startRot.y + dx * ROTATE_SENSITIVITY;
-                this._rot.x = d.startRot.x - dy * ROTATE_SENSITIVITY; // unclamped: full 3D
+                const lim = (v) => Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, v));
+                this._rot.y = lim(d.startRot.y + dx * ROTATE_SENSITIVITY);
+                this._rot.x = lim(d.startRot.x - dy * ROTATE_SENSITIVITY);
                 this._applyRotation();
             } else { // resize: scale by diagonal displacement from the widget center
                 const startDiag = Math.hypot(d.startX - d.centerX, d.startY - d.centerY) || 1;

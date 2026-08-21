@@ -1,6 +1,6 @@
 # JavaScript Binary Clock Widget (BCD & Binary Date)
 
-An interactive 3D binary clock packaged as a self-contained `<binary-clock>` Web Component. Drop one script tag into **any** page and place the clock anywhere: drag it to move, press-and-hold (or Shift-drag / right-drag) to rotate it in full 3D — it has a real back face — and pull the corner grip to resize. Position, size, rotation, and display modes persist in `localStorage`.
+An interactive 3D binary clock packaged as a self-contained `<binary-clock>` Web Component. Drop one script tag into **any** page and place the clock anywhere: drag it to move, press-and-hold (or Shift-drag / right-drag) to tilt it in 3D, and pull the corner grip to resize. Position, size, rotation, and display modes persist in `localStorage`.
 
 ## Quick Start (embed in any page)
 
@@ -16,10 +16,10 @@ That's it — no build step, no dependencies. The component renders in shadow DO
 | Gesture | Action |
 | :--- | :--- |
 | Drag the clock face | **Move** the widget (clamped to the viewport) |
-| Press-and-hold the **center** (~0.4s), then drag | **Tilt** on axis in full 3D — no limits; flipping past 90° reveals the back face |
+| Press-and-hold the **center** (~0.4s), then drag | **Tilt** on axis — both axes stop at ±80°, just short of edge-on, so the face never vanishes |
 | Press-and-hold the **outer edges** (~0.4s) | **Grab** for drag-and-drop (explicit move) |
 | Double-click / double-tap | Snap back to the **full frontal** view (the default) |
-| Shift-drag or right-drag | **Rotate** (same full 3D) |
+| Shift-drag or right-drag | **Rotate** (same limits) |
 | Top-left corner grip (dotted) | **Rotate** — touch-friendly |
 | Bottom-right corner grip (solid) | **Resize** — proportional scaling of the whole widget |
 | `BIN`/`BCD`/`DEC` button | Cycle the time display: Standard Binary → BCD → Decimal (readable digital time) |
@@ -114,7 +114,7 @@ Set CSS custom properties on the element (or any ancestor):
 binary-clock {
     --binary-clock-color: #00ffff;                 /* primary glow color (dark theme) */
     --binary-clock-dim-color: #005050;             /* inactive labels/borders (dark theme) */
-    --binary-clock-zero-color: #00aaaa;            /* the 0 bits: readable but recessive (dark theme) */
+    --binary-clock-zero-color: #00aaaa;            /* the 0 bits (defaults to the primary color; set darker to dim them) */
     --binary-clock-zero-color-light: #63a4a4;      /* light-theme 0 bits */
     --binary-clock-bg: rgba(0, 20, 20, 0.9);       /* face background (dark theme) */
     --binary-clock-color-light: #006666;           /* light-theme equivalents */
@@ -183,7 +183,7 @@ The `DATE` button toggles a human-readable format instead — `Y: 2026  M: JUL  
     * **Standard Binary (default):** the full H/M/S values are converted to base-2 and padded (5 bits for 24hr hours, 4 bits for 12hr hours, 6 bits for minutes/seconds); the hours row is space-padded so place-value columns align vertically across the three rows<br />
     * **BCD:** each decimal digit is converted to its own 4-bit group, displayed with a space between digits<br />
     * **Decimal (`DEC`):** plain digital readout of H/M/S<br />
-    * **Bit cells:** every bit renders as its own cell — `1`s glow bright, `0`s recede dim, and flips cross-fade — so the pattern reads like an LED lamp field while staying pure text<br />
+    * **Bit cells:** every bit renders as its own cell at full brightness — the `1`s additionally carry a glow, and bit flips cross-fade; dim the `0`s via `--binary-clock-zero-color` if you prefer an LED-lamp look<br />
     * **Meridiem:** in 12-hour mode the hours row (and every world-clock row) carries a small dim AM/PM annotation in *all* encodings, so no information is lost outside decimal mode<br />
     * **Minute strip:** a thin glowing strip below the time rows sweeps continuously toward the next minute (1s linear fill between updates, snapping back at the rollover); the current second is exposed via `aria-valuenow`<br />
     * The mode button cycles `BIN` → `BCD` → `DEC`, glowing bright whenever a non-default mode is active<br />
@@ -192,8 +192,7 @@ The `DATE` button toggles a human-readable format instead — `Y: 2026  M: JUL  
 ### 3D Interaction
 
 * Each widget establishes its own CSS `perspective` on the host element<br />
-* The clock face lives inside a `preserve-3d` wrapper whose `rotateX`/`rotateY` transform is updated during press-and-hold / Shift-drag / right-drag / grip-drag (sensitivity 0.4, both axes unclamped — full 3D)<br />
-* A styled back face (`rotateY(180deg)`) keeps the clock a solid object when flipped past 90° on either axis<br />
+* The clock face lives inside a `preserve-3d` wrapper whose `rotateX`/`rotateY` transform is updated during press-and-hold / Shift-drag / right-drag / grip-drag (sensitivity 0.4, both axes clamped to ±80° — the face stops just short of edge-on instead of disappearing)<br />
 * The default view is full frontal (`rotateX(0) rotateY(0)`); double-click/double-tap snaps back to it at any time<br />
 * A press held ~0.4s without moving commits a gesture by zone (with a small vibration where supported): the **center** of the face tilts on axis, the **outer ~18% edge band** grabs for drag-and-drop; moving before the hold elapses is always a plain move<br />
 * Plain drags move the widget via `left`/`top`, clamped to the viewport; the window `resize` event re-clamps it<br />
