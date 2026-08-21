@@ -14,9 +14,7 @@
     const YEAR_BITS = 11;
     const MONTH_BITS = 4;
     const DAY_BITS = 5;
-    const HOURS_STD_BITS_24 = 5;
-    const HOURS_STD_BITS_12 = 4;
-    const MIN_SEC_STD_BITS = 6;
+    const TIME_STD_BITS = 8; // H/M/S each render as one 8-position byte in standard binary
 
     // --- Binary/BCD/Decimal Representations for Button Labels ---
     const HOUR_MODE_VALUES = {
@@ -184,7 +182,7 @@
             flex-wrap: wrap;
         }
         .date-display > div { display: flex; align-items: baseline; gap: 0.347em; }
-        .date-label { font-size: 0.85em; color: var(--_dim); }
+        .date-label { font-size: 0.85em; color: var(--_c); text-shadow: 0 0 0.22em var(--_glow); }
         .binary-date {
             font-size: 0.8em;
             letter-spacing: 0.087em;
@@ -206,7 +204,7 @@
             gap: 0.52em;
         }
         .time-section { display: flex; flex-direction: row; align-items: baseline; gap: 0.347em; width: 100%; }
-        .label { font-size: 1em; color: var(--_c); flex-shrink: 0; width: 0.972em; text-align: right; }
+        .label { font-size: 1em; color: var(--_c); text-shadow: 0 0 0.22em var(--_glow); flex-shrink: 0; width: 0.972em; text-align: right; }
         .binary-time {
             font-size: 0.9em;
             letter-spacing: 0.116em;
@@ -1406,8 +1404,7 @@
                 } else if (this._displayMode === 'time') {
                     cells = litCell(hStr + ':' + mStr);
                 } else {
-                    const bits = (this._hourMode === '12') ? HOURS_STD_BITS_12 : HOURS_STD_BITS_24;
-                    cells = bitCells(hours.toString(2).padStart(bits, '0') + ':' + m.toString(2).padStart(MIN_SEC_STD_BITS, '0'));
+                    cells = bitCells(hours.toString(2).padStart(TIME_STD_BITS, '0') + ':' + m.toString(2).padStart(TIME_STD_BITS, '0'));
                 }
                 renderCells(el, cells.concat(auxCell(meridiem), auxCell(dayMark)));
             } catch (e) {
@@ -1498,10 +1495,9 @@
             } else if (this._displayMode === 'time') {
                 cells = litCell(`${hStr}:${mStr}:${sStr}`);
             } else {
-                const bits = (this._hourMode === '12') ? HOURS_STD_BITS_12 : HOURS_STD_BITS_24;
-                cells = bitCells(hours.toString(2).padStart(bits, '0') + ':'
-                    + m.toString(2).padStart(MIN_SEC_STD_BITS, '0') + ':'
-                    + s.toString(2).padStart(MIN_SEC_STD_BITS, '0'));
+                cells = bitCells(hours.toString(2).padStart(TIME_STD_BITS, '0') + ':'
+                    + m.toString(2).padStart(TIME_STD_BITS, '0') + ':'
+                    + s.toString(2).padStart(TIME_STD_BITS, '0'));
             }
             return cells.concat(auxCell(meridiem));
         }
@@ -1597,14 +1593,11 @@
                 // 2. Process Hours based on 12/24 mode
                 const rawHours24 = now.getHours(); // 0-23
                 let displayHours;
-                let hoursStdBits;
                 if (this._hourMode === '12') {
                     displayHours = rawHours24 % 12;
                     if (displayHours === 0) displayHours = 12;
-                    hoursStdBits = HOURS_STD_BITS_12;
                 } else {
                     displayHours = rawHours24;
-                    hoursStdBits = HOURS_STD_BITS_24;
                 }
 
                 const hoursStr = String(displayHours).padStart(2, '0');
@@ -1624,12 +1617,11 @@
                     renderCells(this._minutesEl, litCell(minutesStr));
                     renderCells(this._secondsEl, litCell(secondsStr));
                 } else {
-                    // Hours are space-padded to the minute/second width so the
-                    // place-value columns align vertically across the three rows.
-                    const hourBits = displayHours.toString(2).padStart(hoursStdBits, '0').padStart(MIN_SEC_STD_BITS, ' ');
-                    renderCells(this._hoursEl, bitCells(hourBits).concat(auxCell(meridiem)));
-                    renderCells(this._minutesEl, bitCells(parseInt(minutesStr, 10).toString(2).padStart(MIN_SEC_STD_BITS, '0')));
-                    renderCells(this._secondsEl, bitCells(parseInt(secondsStr, 10).toString(2).padStart(MIN_SEC_STD_BITS, '0')));
+                    // One 8-position byte per row; equal widths keep the
+                    // place-value columns aligned across H/M/S.
+                    renderCells(this._hoursEl, bitCells(displayHours.toString(2).padStart(TIME_STD_BITS, '0')).concat(auxCell(meridiem)));
+                    renderCells(this._minutesEl, bitCells(parseInt(minutesStr, 10).toString(2).padStart(TIME_STD_BITS, '0')));
+                    renderCells(this._secondsEl, bitCells(parseInt(secondsStr, 10).toString(2).padStart(TIME_STD_BITS, '0')));
                 }
 
                 // 4. Thin strip below the time rows sweeps toward the next minute

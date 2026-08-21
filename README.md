@@ -180,7 +180,7 @@ The `DATE` button toggles a human-readable format instead — `Y: 2026  M: JUL  
     * In 12-hour mode the raw hour (0-23) is converted to the 1-12 range<br />
     * The toggle button displays the *other* mode's value ("12" or "24") as its label, rendered in the currently active encoding (e.g. `1100` in standard binary, `0001 0010` in BCD)<br />
 --> **Time Display (Binary/BCD/Decimal):**<br />
-    * **Standard Binary (default):** the full H/M/S values are converted to base-2 and padded (5 bits for 24hr hours, 4 bits for 12hr hours, 6 bits for minutes/seconds); the hours row is space-padded so place-value columns align vertically across the three rows<br />
+    * **Standard Binary (default):** the full H/M/S values are converted to base-2, each padded to one 8-position byte (`15:08:26` → `H: 00001111  M: 00001000  S: 00011010`); equal widths keep the place-value columns aligned across the three rows, and the world-clock and blocktime rows use the same byte width<br />
     * **BCD:** each decimal digit is converted to its own 4-bit group, displayed with a space between digits<br />
     * **Decimal (`DEC`):** plain digital readout of H/M/S<br />
     * **Bit cells:** every bit renders as its own cell at full brightness — the `1`s additionally carry a glow, and bit flips cross-fade; dim the `0`s via `--binary-clock-zero-color` if you prefer an LED-lamp look<br />
@@ -221,7 +221,7 @@ To embed elsewhere, copy `binary-clock.js` next to your page and add the script 
 
 * **Theme:** the `--binary-clock-*` custom properties above<br />
 * **3D:** `perspective` in the `:host` rule or the `ROTATE_SENSITIVITY` / `INITIAL_ROTATION` constants in `binary-clock.js`<br />
-* **Binary padding:** the bit-length constants (e.g., `YEAR_BITS`) in `binary-clock.js`<br />
+* **Binary padding:** the bit-length constants (`YEAR_BITS`, `MONTH_BITS`, `DAY_BITS`, `TIME_STD_BITS`) in `binary-clock.js`<br />
 * **Scale limits:** `MIN_BASE` / `MAX_BASE` in `binary-clock.js`
 
 ## Author
