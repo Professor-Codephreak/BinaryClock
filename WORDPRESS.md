@@ -44,7 +44,7 @@ the file in the repository — no Media Library copy to keep in sync.
 `<binary-clock>` and `<binary-converter>` are Web Components. The browser
 upgrades matching elements whenever the definition arrives, so the script may
 come before or after the elements. (This is the opposite of the binarytotext
-terminal, which *requires* its container to exist first — see §5.)
+terminal, which *requires* its container to exist first — see §6.)
 
 ### 2.3 Nothing else is required
 
@@ -164,22 +164,55 @@ The reference post carries both, plus a plain two-textarea fallback for phones.
 
 ---
 
-## 5. WordPress-specific gotchas
+## 5. A Year 2038 teaching embed
 
-### 5.1 `unfiltered_html`
+The `BLK` panel's `U:` row is the Unix epoch rendered as the exact signed 32-bit
+word that overflows at 03:14:07 UTC on 19 January 2038, with bit 31 — the sign
+bit the problem consumes — drawn in amber and the remaining headroom counted
+beside it. For a post about Y2038, that makes the clock an instrument rather
+than an illustration: the reader watches the word fill up.
+
+```html
+<script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-clock.js"></script>
+<binary-clock storage-key="y2038-post" scale="37" dock="right"
+              style="--binary-clock-sign-color:#ffcc33"></binary-clock>
+```
+
+Tell readers to press **`BLK`**. Pair it with the terminal (§4) and one line of
+prose — "type `epoch`" — and they get the count, the 32-bit word, the sign bit,
+the exact overflow moment, the wrap back to 1901, and the one-line fix, without
+leaving the article.
+
+Two presentational notes:
+
+* `--binary-clock-sign-color` themes the sign bit; amber by default so it reads
+  as a warning against the green field.
+* Switching the clock to `DEC` shows the same instant as an unremarkable
+  ten-digit number. That contrast — invisible in base 10, obvious in base 2 — is
+  the point of the embed, and worth a sentence in the post.
+
+The narrative and the research note live in the
+[README](README.md#the-year-2038-problem-on-the-face-of-the-clock); the API is
+`clock.y2038` → `{epoch, signBit, secondsLeft, overflowAt, wrapsTo}`.
+
+---
+
+## 6. WordPress-specific gotchas
+
+### 6.1 `unfiltered_html`
 
 Only administrators (and editors on single-site installs) can save raw
 `<script>` tags in post content. For authors and contributors, KSES strips them
 on save: the editor preview looks right, the published page is inert. Symptom:
 the elements are in the page source, nothing happens.
 
-### 5.2 `wpautop`
+### 6.2 `wpautop`
 
 WordPress inserts `<p>`/`<br>` into content. Keep the tags on their own lines
 with **no blank lines between them** inside the Custom HTML block; a blank line
 is what invites paragraph wrapping.
 
-### 5.3 Unescaped tag names in prose — including the excerpt
+### 6.3 Unescaped tag names in prose — including the excerpt
 
 This, in the body **or the excerpt**:
 
@@ -204,7 +237,7 @@ inline among prose is skipped when another clock exists on the page, with a
 console warning naming the cause (TECHNICAL.md §7) — but escaping is the real
 fix.
 
-### 5.4 Branch caching, and why to pin
+### 6.4 Branch caching, and why to pin
 
 jsDelivr caches branch refs (`@main`) with a long `s-maxage`. A push can take
 hours to reach readers, and purging is best-effort. For anything you want
@@ -218,7 +251,7 @@ A pinned URL is a fresh cache key, served immediately, and your published page
 can never change because someone pushed to `main`. Pinning is the difference
 between "a live embed" and "an embed that changes under you".
 
-### 5.5 Theme JavaScript
+### 6.5 Theme JavaScript
 
 Host themes run their own handlers alongside the widgets. Anything unexplained —
 a widget that stops responding, a console error you didn't cause — is worth
@@ -226,7 +259,7 @@ checking against the console before assuming the embed is wrong.
 
 ---
 
-## 6. Verifying an install
+## 7. Verifying an install
 
 In the browser console on the published page:
 
@@ -242,22 +275,22 @@ where you left it after a reload.
 
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Symptom | Cause | Fix |
 | :--- | :--- | :--- |
-| No clock at all | Script blocked by KSES, or the CDN URL is wrong | Publish as admin (§5.1); check the console |
-| Two clocks | A duplicate element, or an unescaped tag name in body/excerpt | Remove the duplicate; escape the prose mention (§5.3) |
+| No clock at all | Script blocked by KSES, or the CDN URL is wrong | Publish as admin (§6.1); check the console |
+| Two clocks | A duplicate element, or an unescaped tag name in body/excerpt | Remove the duplicate; escape the prose mention (§6.3) |
 | Clock is small | `scale="16"`, or a saved size in `localStorage` | Drop `scale`; bump `storage-key` (§3.1) |
 | Attribute changes do nothing | Saved state wins | Bump `storage-key` |
 | Clock covers the article | Expected of a `position: fixed` widget | Drag it aside — the position persists; or set `x`/`y` |
 | Terminal box empty | Wrong order, missing/duplicate container, or no height | See §4 |
-| Update not visible | jsDelivr branch cache | Pin the SHA (§5.4) |
+| Update not visible | jsDelivr branch cache | Pin the SHA (§6.4) |
 | Clock vanishes when tilted far | Pre-2026 build without the ±80° clamp | Update |
 
 ---
 
-## 8. Self-hosting
+## 9. Self-hosting
 
 Upload the scripts to the Media Library or a child theme and point `src` at
 them:

@@ -34,6 +34,12 @@
 
     // --- Blocktime (BLK panel) ---
     const EPOCH_BITS = 32;        // Unix epoch and block height rendered as 32-bit words
+    // The Year 2038 problem: a signed 32-bit Unix time runs out of headroom at
+    // 03:14:07 UTC on 19 January 2038, when bit 31 — the sign bit — is claimed
+    // by the count and the value wraps to 1901-12-13. The U: row IS that word,
+    // so the clock can show the bug arriving rather than describe it.
+    const Y2038_LIMIT = 2147483647;   // 0111 1111 ... 1111
+    const Y2038_WRAP = -2147483648;   // what a signed 32-bit int reads next
     const BLOCK_POLL_MS = 12000;  // Ethereum block cadence
     const DEFAULT_RPC_URLS = [
         'https://ethereum-rpc.publicnode.com',
@@ -215,6 +221,8 @@
         .bit.off { color: var(--_off); text-shadow: 0 0 0.22em var(--_glow); }
         .bit.sep { color: var(--_dim); text-shadow: none; }
         .bit.aux { color: var(--_dim); text-shadow: none; font-size: 0.75em; letter-spacing: 0.05em; }
+        /* Bit 31 of the epoch word: the one the Year 2038 problem consumes. */
+        .bit.sign { color: var(--binary-clock-sign-color, #ffaa00); text-shadow: 0 0 0.22em var(--binary-clock-sign-color, #ffaa00); }
 
         .binary-clock {
             margin-top: 0.694em;
@@ -540,6 +548,22 @@
 
     /** A single dim annotation cell (AM/PM, +1 day marks, block age); empty in, empty out. */
     function auxCell(str) { return str ? [{ ch: str, cls: 'bit aux' }] : []; }
+
+    /** The epoch word, with bit 31 (the sign bit) called out. */
+    function epochCells(n) {
+        const cells = bitCells(groupBits(n, EPOCH_BITS));
+        if (cells.length) cells[0].cls = 'bit sign';   // leftmost char is bit 31
+        return cells;
+    }
+
+    /** Seconds until signed 32-bit Unix time overflows, and how to say it. */
+    function y2038Remaining(epoch) {
+        const left = Y2038_LIMIT - epoch;
+        if (left <= 0) return { left, label: 'OVERFLOWED' };
+        const years = Math.floor(left / 31556952);
+        const days = Math.floor((left % 31556952) / 86400);
+        return { left, label: years ? `${years}y ${days}d left` : `${days}d left` };
+    }
 
     /** n as a fixed-width binary word, grouped into bytes: "00000001 11000011 ...". */
     function groupBits(n, bits) {
@@ -1624,6 +1648,22 @@
 
         // --- Blocktime ---
 
+        /**
+         * The Year 2038 position of the clock's own epoch reading:
+         * `{epoch, signBit, secondsLeft, overflowAt, wrapsTo}`. The U: row in the
+         * BLK panel renders exactly this word, sign bit highlighted.
+         */
+        get y2038() {
+            const epoch = Math.floor(Date.now() / 1000);
+            return {
+                epoch,
+                signBit: (epoch >>> 31) & 1,
+                secondsLeft: Y2038_LIMIT - epoch,
+                overflowAt: new Date(Y2038_LIMIT * 1000).toISOString(),
+                wrapsTo: new Date(Y2038_WRAP * 1000).toISOString()
+            };
+        }
+
         /** Height of the last fetched Ethereum head block, or null before the first fetch. */
         get blockHeight() { return this._block ? this._block.height : null; }
         /** Unix timestamp (seconds) of that block, or null. */
@@ -1674,7 +1714,11 @@
             if (this._blkPanel.hidden) return;
             const epoch = Math.floor(now.getTime() / 1000);
             const asWord = (n) => (this._displayMode === 'time') ? litCell(String(n)) : bitCells(groupBits(n, EPOCH_BITS));
-            renderCells(this._blkEpochEl, asWord(epoch));
+            // U: is a signed 32-bit Unix time — the Year 2038 word itself.
+            const y2038 = y2038Remaining(epoch);
+            renderCells(this._blkEpochEl, (this._displayMode === 'time'
+                ? litCell(String(epoch))
+                : epochCells(epoch)).concat(auxCell(' ' + y2038.label)));
             if (!this._block) {
                 renderCells(this._blkHeightEl, auxCell('...'));
                 renderCells(this._blkTimeEl, auxCell('...'));

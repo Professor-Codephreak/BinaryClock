@@ -163,6 +163,93 @@ the reader scrolls into the article, so the text is never covered.
 Sizing tip: the widget is about `13.9 × scale` px wide, so to match a 512px logo
 use `scale="37"`.
 
+## The Year 2038 problem, on the face of the clock
+
+Open the `BLK` panel and look at the `U:` row. That is not a decorative readout —
+it is the Unix epoch rendered as the exact 32-bit word the **Year 2038 problem**
+lives in, and its leftmost bit is drawn in amber because that bit is the whole
+story.
+
+Unix time counts seconds since 00:00:00 UTC on 1 January 1970. Store that count
+in a **signed** 32-bit integer and one bit of the thirty-two is spent on the
+sign, leaving 31 bits for the number itself — a ceiling of 2,147,483,647
+seconds. The clock reaches it at **03:14:07 UTC on 19 January 2038**. One second
+later the carry runs into bit 31, the sign bit flips to 1, and a machine reading
+that word in two's complement does not see 2,147,483,648; it sees
+−2,147,483,648, which is **13 December 1901**. Nothing crashes at the arithmetic
+level. The count simply becomes a large negative number, and every system that
+trusted it — a certificate validity check, a backup rotation, a billing cycle, an
+industrial controller's schedule — starts reasoning about a moment in the distant
+past. It is the same failure as Y2K in shape, but where Y2K was a base-10
+shortage of digits, this is a base-2 shortage of bits, which is why watching it
+in binary is the only way to *see* it coming rather than take it on faith.
+
+The clock makes that visible in a way a decimal readout cannot. Every second,
+the rightmost bit of `U:` flips. Every other second, the bit beside it. The row
+is a live odometer whose leftmost digit is the one that ends the epoch, and the
+countdown beside it (`11y 150d left`) tells you how much headroom is left in
+that word. Flip to `DEC` and the same instant reads as an unremarkable ten-digit
+number — the bug is invisible in base 10 and obvious in base 2, which is the
+argument for the whole instrument.
+
+**The fix is one line**, in the same spirit as `text2bin` and `bin2text`:
+
+```js
+const as32 = (seconds) => seconds | 0;    // the bug: signed 32-bit truncation
+const as64 = (seconds) => BigInt(seconds);// the fix: a count that cannot run out
+```
+
+`as32(2147483647 + 1)` evaluates to `-2147483648` — you can watch 2038 happen in
+a console today. The repair is not clever, it is arithmetic: widen the type.
+[64-bit computing](https://en.wikipedia.org/wiki/64-bit_computing) gives a signed
+integer a range of ±9.2 × 10¹⁸ seconds, roughly 292 billion years in each
+direction, which outlasts the Sun by a factor of twenty. Modern 64-bit kernels
+already store `time_t` that way; the surviving exposure is in 32-bit embedded
+systems, in on-disk and on-wire formats that froze a 32-bit field into a file
+header or protocol, and in databases whose columns were sized in the 1990s. Those
+are migration problems, not mathematics problems, and the migration is only ever
+completed by someone who has actually looked at the word.
+
+The companion [binarytotext](https://github.com/Professor-Codephreak/binarytotext)
+terminal prints the whole picture on demand — type **`epoch`** (or `y2038`) for
+the current count, its 32-bit word, the sign bit, the exact overflow moment, the
+wrap to 1901, and the one-line fix. Programmatically, `clock.y2038` returns
+`{epoch, signBit, secondsLeft, overflowAt, wrapsTo}`.
+
+### Quantime: a research note
+
+The deeper claim behind this instrument is that **a time representation is a
+claim about the future**, and most of them are made silently. Unix time in 32
+bits was not a bug in 1970; it was an unexamined assumption that the systems
+being written would not outlive their headroom. They did. The same assumption is
+being made right now in every fixed-width timestamp field being frozen into a
+protocol, a smart contract, or a file format.
+
+*Quantime* is the working name for taking that seriously: treating temporal
+representation as a first-class, inspectable, versioned property of a system
+rather than a primitive that happens to be an integer. Three lines worth
+researching:
+
+1. **Legible time.** Any system that stores time should be able to render its own
+   representation — width, signedness, epoch, resolution, and remaining headroom
+   — on request. The `BLK` panel is a toy instance of this: it does not just tell
+   you the time, it tells you *how* it is holding the time and how much room is
+   left. A `time_t` that can describe itself is a `time_t` that can be audited.
+2. **Headroom as a monitored quantity.** Disk space is monitored; temporal
+   headroom is not. A field with eleven years left is an incident with a known
+   date, and it should appear on a dashboard beside certificate expiry rather
+   than being rediscovered by an outage.
+3. **Multi-resolution time.** Blockchains already keep a second clock — block
+   height, an unsigned monotonic count with no epoch at all — which is why the
+   `BLK` panel shows wall time and block time side by side. A system that carries
+   two independent temporal references can detect that one of them has become
+   unreasonable. That is a cheaper form of resilience than getting the single
+   representation right forever, and it is the direction worth pushing: not a
+   better epoch, but redundancy in how time is claimed.
+
+None of this is a substitute for widening the integer. It is an argument that the
+next Epochalypse should be discovered by an instrument rather than by an outage.
+
 ## Opening image
 
 `binary-field.png` (and `binary-field-og.png` at OpenGraph size) is a field of 1s and 0s that repeats **professor codephreak was here** in 8-bit binary, over and over, as one continuous stream wrapped across every row — lit `1`s glow, `0`s recede, exactly how the clock face reads. It is rendered by mindX's `artist.agent` **`binary_field`** skill:
