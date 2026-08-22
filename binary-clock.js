@@ -47,6 +47,15 @@
     const DRAG_THRESHOLD = 5;    // px of movement before a press becomes a drag
     const HOLD_TO_ROTATE_MS = 400; // press-and-hold this long (without moving) commits a gesture
     const EDGE_BAND = 0.18;      // outer fraction of the face where press-and-hold grabs to move
+
+    // --- Landing / dock-on-scroll ---
+    // A clock used as a page's opening feature: centred (below the heading) on
+    // arrival, then out of the way in a margin once the reader starts reading.
+    const DOCK_SIDES = ['right', 'left'];
+    const DEFAULT_LANDING_TOP = 96;   // px reserved above the clock for a heading
+    const DEFAULT_DOCK_SCALE = 16;    // px base size while docked
+    const DEFAULT_DOCK_MARGIN = 24;   // px gap from the docked edge
+    const DOCK_HYSTERESIS = 40;       // px of scroll overlap, so a nudge can't flicker it
     const TILT_LIMIT = 80;       // deg, both axes; stops short of edge-on so the face never vanishes
     const INITIAL_ROTATION = { x: 0, y: 0 };   // full frontal view
     const LEGACY_ROTATION = { x: -15, y: 30 }; // old default tilt; migrated to frontal on load
@@ -113,6 +122,18 @@
         }
         :host([hidden]) { display: none; }
         :host(.dragging) { cursor: grabbing; }
+
+        /* Gliding between the landing spot and the dock. Size rides along
+           because font-size resolves from --base-font-size. */
+        :host(.docking) {
+            transition: left 0.55s cubic-bezier(.4, 0, .2, 1),
+                        top 0.55s cubic-bezier(.4, 0, .2, 1),
+                        font-size 0.55s cubic-bezier(.4, 0, .2, 1);
+        }
+        :host(.dragging) { transition: none; }
+        @media (prefers-reduced-motion: reduce) {
+            :host(.docking) { transition: none; }
+        }
 
         .cube {
             position: relative;
@@ -604,6 +625,14 @@
             this._pos = { x: 0, y: 0 };
             this._pendingPos = null;      // saved/attribute position awaiting first layout
             this._autoCentered = false;   // true while auto-placed and untouched by the user
+            this._dockSide = null;        // 'right' | 'left' when dock-on-scroll is enabled
+            this._landingTop = DEFAULT_LANDING_TOP;
+            this._dockScale = DEFAULT_DOCK_SCALE;
+            this._dockAt = null;          // scroll depth that triggers docking; null = auto
+            this._landingBase = null;     // base size to restore when it returns to landing
+            this._docked = false;
+            this._userPlaced = false;     // the reader has dragged or resized it themselves
+            this._scrollRaf = 0;
             this._drag = null;
             this._timer = null;
             this._saveTimer = null;
@@ -611,6 +640,7 @@
 
             this._onWindowResize = this._onWindowResize.bind(this);
             this._onVisibilityChange = this._onVisibilityChange.bind(this);
+            this._onScroll = this._onScroll.bind(this);
 
             this._toggleBcdBtn.addEventListener('click', () => {
                 const next = (DISPLAY_MODES.indexOf(this._displayMode) + 1) % DISPLAY_MODES.length;
@@ -713,6 +743,10 @@
             }
             window.addEventListener('resize', this._onWindowResize);
             document.addEventListener('visibilitychange', this._onVisibilityChange);
+            if (this._dockActive) {
+                window.addEventListener('scroll', this._onScroll, { passive: true });
+                this._onScroll();   // arriving mid-page should dock immediately
+            }
             this._tick();
             this._updateStopwatchUI(); // restarts the 100ms refresh if running (also after re-append)
             if (!this._blkPanel.hidden) this._startBlockPolling(); // resume after re-append
@@ -759,6 +793,10 @@
             this._stopAutoCenter();
             window.removeEventListener('resize', this._onWindowResize);
             document.removeEventListener('visibilitychange', this._onVisibilityChange);
+            window.removeEventListener('scroll', this._onScroll);
+            cancelAnimationFrame(this._scrollRaf);
+            this._scrollRaf = 0;
+            clearTimeout(this._dockTimer);
             if (this._saveTimer) this._save(); // flush pending debounced save
         }
 
@@ -871,6 +909,24 @@
             const base = saved?.base ?? attrScale;
             if (Number.isFinite(base)) this._base = Math.min(MAX_BASE, Math.max(MIN_BASE, base));
 
+            // Landing / dock-on-scroll. Only meaningful while the reader has not
+            // placed the clock themselves — their choice always outranks ours.
+            this._userPlaced = saved?.placed === true;
+            const dock = (this.getAttribute('dock') || '').trim().toLowerCase();
+            if (DOCK_SIDES.includes(dock)) this._dockSide = dock;
+            const landingTop = parseFloat(this.getAttribute('landing-top'));
+            if (Number.isFinite(landingTop) && landingTop >= 0) this._landingTop = landingTop;
+            const dockScale = parseFloat(this.getAttribute('dock-scale'));
+            if (Number.isFinite(dockScale)) {
+                this._dockScale = Math.min(MAX_BASE, Math.max(MIN_BASE, dockScale));
+            }
+            const dockAt = parseFloat(this.getAttribute('dock-at'));
+            if (Number.isFinite(dockAt) && dockAt >= 0) this._dockAt = dockAt;
+            if (this._dockSide && !this._userPlaced) {
+                this._landingBase = this._base;
+                this._pendingPos = null;   // landing placement owns the position
+            }
+
             if (Number.isFinite(saved?.rotX) && Number.isFinite(saved?.rotY)
                 && !(saved.rotX === LEGACY_ROTATION.x && saved.rotY === LEGACY_ROTATION.y)) {
                 const lim = (v) => Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, v));
@@ -917,7 +973,8 @@
                     swElapsed: this._swElapsed,
                     swStart: this._swStart,
                     laps: this._laps,
-                    timezones: this._timezones
+                    timezones: this._timezones,
+                    placed: this._userPlaced
                 }));
             } catch (e) { /* storage full or unavailable */ }
         }
@@ -971,6 +1028,75 @@
             this._centerObserver = null;
         }
 
+        /** True while the clock is still ours to place (dock enabled, reader hasn't). */
+        get _dockActive() { return !!this._dockSide && !this._userPlaced; }
+
+        /** Scroll depth at which the clock leaves the landing spot. */
+        _dockThreshold() {
+            if (Number.isFinite(this._dockAt)) return this._dockAt;
+            return Math.max(120, window.innerHeight * 0.35);
+        }
+
+        /** Centred in the space below the heading allowance. */
+        _landingPos(rect) {
+            const top = Math.min(this._landingTop, Math.max(0, window.innerHeight - rect.height));
+            return {
+                x: (window.innerWidth - rect.width) / 2,
+                y: top + Math.max(0, (window.innerHeight - top - rect.height) / 2)
+            };
+        }
+
+        /** Tucked against the docked edge, clear of the article. */
+        _dockPos(width, height) {
+            const m = DEFAULT_DOCK_MARGIN;
+            return {
+                x: this._dockSide === 'left' ? m : Math.max(m, window.innerWidth - width - m),
+                y: Math.min(m + this._landingTop / 2, Math.max(m, window.innerHeight - height - m))
+            };
+        }
+
+        _onScroll() {
+            if (!this._dockActive || this._scrollRaf) return;
+            this._scrollRaf = requestAnimationFrame(() => {
+                this._scrollRaf = 0;
+                if (!this._dockActive || !this.isConnected) return;
+                const y = window.scrollY || window.pageYOffset || 0;
+                const threshold = this._dockThreshold();
+                // Hysteresis: undocking needs a little more travel than docking,
+                // so a jittery trackpad can't oscillate the widget.
+                if (!this._docked && y > threshold) this._setDocked(true);
+                else if (this._docked && y < threshold - DOCK_HYSTERESIS) this._setDocked(false);
+            });
+        }
+
+        /** Glide between the landing spot and the dock. */
+        _setDocked(docked) {
+            if (this._docked === docked || !this._dockActive) return;
+            this._docked = docked;
+            const rect = this.getBoundingClientRect();
+            const targetBase = docked ? this._dockScale : (this._landingBase ?? this._base);
+            // The box is mid-transition, so scale the current measurement rather
+            // than waiting a frame — that way position and size move together.
+            const k = this._base ? targetBase / this._base : 1;
+            const w = rect.width * k;
+            const h = rect.height * k;
+
+            this.classList.add('docking');
+            this._base = targetBase;
+            this._applyBase();
+            this._pos = this._clampPos(docked ? this._dockPos(w, h) : this._landingPos({ width: w, height: h }),
+                { width: w, height: h });
+            this._applyPos();
+            clearTimeout(this._dockTimer);
+            this._dockTimer = setTimeout(() => this.classList.remove('docking'), 700);
+            this.dispatchEvent(new CustomEvent('binary-clock-dock', {
+                bubbles: true, composed: true, detail: { docked, side: this._dockSide }
+            }));
+        }
+
+        /** Read-only: is the clock currently tucked into its dock? */
+        get docked() { return this._docked; }
+
         _fitAndPlace(target) {
             let rect = this.getBoundingClientRect();
             const fit = Math.min(
@@ -983,10 +1109,11 @@
                 this._applyBase();
                 rect = this.getBoundingClientRect();
             }
-            const pos = target || {
-                x: (window.innerWidth - rect.width) / 2,
-                y: (window.innerHeight - rect.height) / 2
-            };
+            const pos = target
+                || (this._dockActive
+                    ? (this._docked ? this._dockPos(rect.width, rect.height) : this._landingPos(rect))
+                    : { x: (window.innerWidth - rect.width) / 2,
+                        y: (window.innerHeight - rect.height) / 2 });
             this._pos = this._clampPos(pos, rect);
             this._applyPos();
         }
@@ -1013,6 +1140,13 @@
         }
 
         _onWindowResize() {
+            if (this._dockActive) {
+                const rect = this.getBoundingClientRect();
+                this._pos = this._clampPos(
+                    this._docked ? this._dockPos(rect.width, rect.height) : this._landingPos(rect), rect);
+                this._applyPos();
+                return;   // an auto-placed clock is ours to position; nothing to save
+            }
             this._pos = this._clampPos(this._pos);
             this._applyPos();
             this._saveDebounced();
@@ -1112,6 +1246,11 @@
         _beginDrag() {
             this._autoCentered = false; // user has taken control of placement
             this._stopAutoCenter();
+            if (this._dockSide) {       // their placement outranks the dock, permanently
+                this._userPlaced = true;
+                window.removeEventListener('scroll', this._onScroll);
+                this.classList.remove('docking');
+            }
             this.classList.add('dragging');
             if (this._drag.mode === 'move') this.classList.add('dragging-move');
         }

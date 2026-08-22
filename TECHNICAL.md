@@ -164,14 +164,41 @@ Notes on the details that matter:
 
 ---
 
-## 6. Persistence
+## 6. Landing mode
+
+`dock="right"` turns the clock into a page's opening feature: centred on
+arrival, tucked into a margin once the reader starts reading. The design notes
+that matter:
+
+* **The landing position is not the viewport centre.** It centres in the space
+  *below* `landing-top` (default 96 px), so a page heading is never overlapped.
+* **Position and size move together.** The transition rides on `left`, `top`,
+  and `font-size` — the last one works because `font-size: var(--base-font-size)`,
+  so changing the custom property animates the whole widget (§3). The target
+  geometry is computed by scaling the current measurement by
+  `targetBase / currentBase` rather than waiting a frame, so the widget aims at
+  where it will end up rather than where it currently is.
+* **Hysteresis, not a bare threshold.** Docking triggers at the threshold;
+  undocking needs 40 px more travel back. A single threshold makes a trackpad
+  nudge at the boundary oscillate the widget.
+* **Scroll work is rAF-throttled** and the listener is `passive`, so it cannot
+  make the page's scrolling janky.
+* **The reader outranks the author, permanently.** The first drag or resize sets
+  `_userPlaced`, removes the scroll listener, and persists the takeover — on
+  every later visit the clock stays where they left it and never docks again.
+* **Arriving mid-page docks immediately** (the listener fires once on connect)
+  rather than animating from a landing spot the reader never saw.
+* `prefers-reduced-motion` drops the transition entirely.
+
+## 7. Persistence
 
 Per instance, keyed by `storage-key`:
 
 ```
 binary-clock:v1:<key>       {x, y, base, rotX, rotY, displayMode, hourMode,
                              dateMode, theme, alarm, alarmArmed, timerEnd,
-                             timerDuration, swElapsed, swStart, laps, timezones}
+                             timerDuration, swElapsed, swStart, laps, timezones,
+                             placed}
 binary-converter:v1:<key>   {x, y, base, mode, theme}
 ```
 
@@ -188,7 +215,7 @@ binary-converter:v1:<key>   {x, y, base, mode, theme}
 
 ---
 
-## 7. Guarding against prose mentions
+## 8. Guarding against prose mentions
 
 Writing `the <binary-clock> Web Component` in a CMS field without escaping the
 angle brackets does not print a tag name — the browser builds a live element,
@@ -207,7 +234,7 @@ too early. A console warning names the cause and the fix.
 
 ---
 
-## 8. Living in someone else's page
+## 9. Living in someone else's page
 
 Lessons the widgets encode, applicable to any embeddable component:
 
@@ -226,7 +253,7 @@ Lessons the widgets encode, applicable to any embeddable component:
 
 ---
 
-## 9. The converter widget
+## 10. The converter widget
 
 `<binary-converter>` shares the clock's visual language and theme variables, and
 adds two things of its own:
@@ -244,7 +271,7 @@ mojibake.
 
 ---
 
-## 10. Blocktime
+## 11. Blocktime
 
 The `BLK` panel reads `eth_getBlockByNumber("latest")` from public JSON-RPC
 endpoints, trying each in turn and sticking with whichever answers
@@ -256,7 +283,7 @@ visible, and a fetch failure leaves the rows dim while the epoch keeps ticking.
 
 ---
 
-## 11. Testing
+## 12. Testing
 
 Behaviour is verified by driving a real browser rather than unit-testing
 internals, because the interesting failures are integration failures. Regressions
@@ -272,5 +299,8 @@ worth keeping covered:
    migrated.
 5. **Prose guard** — with the real page's element ordering (script tag *between*
    the two clocks), the phantom is suppressed and the real clock renders.
+6. **Landing mode** — lands centred below the heading allowance; docks to the
+   margin at `dock-scale` on scroll; returns on scroll back; and a dragged clock
+   ignores scrolling from then on.
 6. **Converter** — Hello round-trip, unbroken-stream decoding, error reporting,
    UTF-8 round-trip, drag-by-frame without disturbing the textarea.

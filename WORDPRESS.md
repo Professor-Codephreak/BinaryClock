@@ -68,6 +68,10 @@ font is injected into `<head>` automatically, with a monospace fallback offline.
 | `alarm` | `HH:MM` | Set and arm |
 | `rpc` | URL | Your own EVM endpoint for the blocktime panel |
 | `no-persist` | boolean | Disable `localStorage` |
+| `dock` | `right` \| `left` | Landing mode: centred on arrival, docked to that margin once the reader scrolls (§3.2) |
+| `landing-top` | px | Heading allowance above the landing position (default 96) |
+| `dock-scale` | px | Size while docked (default 16) |
+| `dock-at` | px | Scroll depth that triggers docking (default 35% of viewport height) |
 
 The converter takes `storage-key`, `mode` (`text2bin` | `bin2text`), `theme`,
 `x`, `y`, `scale`, `no-persist`.
@@ -84,7 +88,30 @@ change the `storage-key` as well:
 <binary-clock storage-key="my-post-2"></binary-clock>
 ```
 
-### 3.2 One clock is enough
+### 3.2 Landing mode — centred on arrival, out of the way while reading
+
+For a post where the clock is the opening feature:
+
+```html
+<binary-clock storage-key="my-post" scale="37" dock="right"
+              landing-top="96" dock-scale="16"></binary-clock>
+```
+
+The clock arrives centred — in the space *below* `landing-top`, so your page
+heading is never covered — and glides into the right margin at `dock-scale`
+once the reader scrolls into the article. Scrolling back to the top brings it
+home. The first time the reader drags or resizes it, docking switches off for
+good: their placement outranks yours, and that choice persists.
+
+Match the clock to a logo or hero image by width: the widget is roughly
+`13.9 × scale` px wide, so `scale="37"` ≈ 512 px. Lean into the translucent face
+with an inline custom property if it sits over imagery:
+
+```html
+<binary-clock … style="--binary-clock-bg: rgba(0,20,0,0.55)"></binary-clock>
+```
+
+### 3.3 One clock is enough
 
 A second `<binary-clock>` renders a second floating widget showing the same time
 at a different size. Both are `position: fixed`, so the extra one follows the

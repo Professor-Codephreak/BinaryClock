@@ -136,6 +136,33 @@ customElements.get('binary-converter').toText('01001000 01101001'); // {text: 'H
 conv.addEventListener('binary-converter-change', (e) => console.log(e.detail));
 ```
 
+## Landing mode (dock on scroll)
+
+For a clock used as a page's opening feature: it arrives centred — below an
+allowance for the heading — and tucks itself into a margin at a small size once
+the reader scrolls into the article, so the text is never covered.
+
+```html
+<binary-clock storage-key="post" scale="37" dock="right"
+              landing-top="96" dock-scale="16"></binary-clock>
+```
+
+* **Landing:** centred horizontally, and centred vertically in the space *below*
+  `landing-top`, so a page heading is never overlapped.
+* **Docked:** glides to the chosen margin at `dock-scale` (0.55s ease, and
+  instant under `prefers-reduced-motion`). Scrolling back up returns it to the
+  landing spot; a 40px hysteresis band stops a jittery trackpad oscillating it.
+* **The reader always wins:** the moment they drag or resize the clock, docking
+  switches off permanently — for that visit and every later one, since the
+  takeover is persisted.
+* Arriving mid-page (a deep link, a restored scroll position) docks immediately
+  rather than animating from a landing the reader never saw.
+* `clock.docked` reports the current state; a `binary-clock-dock` event fires on
+  each transition with `{docked, side}`.
+
+Sizing tip: the widget is about `13.9 × scale` px wide, so to match a 512px logo
+use `scale="37"`.
+
 ## Opening image
 
 `binary-field.png` (and `binary-field-og.png` at OpenGraph size) is a field of 1s and 0s that repeats **professor codephreak was here** in 8-bit binary, over and over, as one continuous stream wrapped across every row — lit `1`s glow, `0`s recede, exactly how the clock face reads. It is rendered by mindX's `artist.agent` **`binary_field`** skill:
@@ -178,6 +205,10 @@ All attributes are optional and act as **first-run defaults**; saved state wins 
 | `x`, `y` | px numbers | Initial position (default: centered in viewport) |
 | `scale` | px number | Initial base font size, 12–64 (default 28.8) |
 | `no-persist` | boolean | Disable localStorage entirely |
+| `dock` | `right` \| `left` | **Landing mode.** Start centred, then glide into that margin at a smaller size once the reader scrolls into the article |
+| `landing-top` | px number | Space reserved above the clock for a page heading (default 96); the landing position centres in the room below it |
+| `dock-scale` | px number | Base font size while docked (default 16) |
+| `dock-at` | px number | Scroll depth that triggers docking (default: 35% of viewport height, minimum 120px) |
 
 ```html
 <binary-clock storage-key="desk" display-mode="bcd" hour-mode="12" x="40" y="40" scale="20"></binary-clock>
