@@ -158,6 +158,28 @@ clock.addEventListener('binary-clock-alarm', e =&gt; console.log(e.detail));</co
         <h2>What is the opening image?</h2>
         <p>A field of 1s and 0s that repeats <strong>professor codephreak was here</strong> in 8-bit binary, over and over, as one continuous stream wrapped across every row &mdash; lit <span class="glow">1</span>s glowing, <code>0</code>s receding, the same way the clock face reads. Decode the first row with the converter and it spells the phrase. It is rendered by mindX&rsquo;s <code>artist.agent</code> <code>binary_field</code> skill, deterministically: the same message at the same size always produces the same image.</p>
 
+        <h2>Lesson 1 &mdash; reading the clock</h2>
+        <p class="dim">Five minutes, clock only. No other tool needed.</p>
+        <ol>
+            <li>Watch the <strong>S:</strong> row until the seconds reach a value you can count against a watch &mdash; say <code>00000101</code>.</li>
+            <li>Read it <strong>right to left</strong>. The positions are worth 1,&nbsp;2,&nbsp;4,&nbsp;8,&nbsp;16,&nbsp;32,&nbsp;64,&nbsp;128. Add the positions showing a <span class="glow">1</span>: 1&nbsp;+&nbsp;4&nbsp;=&nbsp;<strong>5</strong>.</li>
+            <li>Do the same for the <strong>M:</strong> row. Check it against a clock you trust. Do it twice more, until you stop counting positions and start recognising the shape.</li>
+            <li>Press <code>BIN</code> once. The same 5 seconds now reads <code>0000&nbsp;0101</code>.</li>
+            <li>Press <code>BIN</code> again for <code>DEC</code> and confirm what you worked out.</li>
+        </ol>
+        <p><strong>Concept.</strong> One number, more than one binary encoding. In <em>standard binary</em> the place values run across the whole value, so 22 is <code>00010110</code> &mdash; 16&nbsp;+&nbsp;4&nbsp;+&nbsp;2. In <em>BCD</em> the place values restart every four bits and each group holds one decimal digit, so 22 is <code>0010&nbsp;0010</code> &mdash; a &ldquo;2&rdquo; and a &ldquo;2&rdquo;. Identical instant, identical hardware, different agreement about what the bits mean. Nothing in the bits themselves tells you which agreement is in force; you have to be told, or you have to know.</p>
+
+        <h2>Lesson 2 &mdash; the horizon of a 32-bit clock</h2>
+        <p class="dim">Five minutes, clock only. Requires the <code>BLK</code> panel.</p>
+        <ol>
+            <li>Press <code>BLK</code> and find the <strong>U:</strong> row &mdash; the Unix epoch, the number of seconds since 1 January 1970, written as 32 bits.</li>
+            <li>Watch the rightmost bit flip every second, the one beside it every two seconds, the next every four. It is an odometer.</li>
+            <li>Look at the leftmost bit. It is drawn in amber, and it is still <code>0</code>.</li>
+            <li>Read the countdown beside the row: the time left before the count needs that bit.</li>
+            <li>Ask what happens the second after it turns 1.</li>
+        </ol>
+        <p><strong>Concept.</strong> A fixed-width representation has a horizon. Thirty-two bits, one of them spent on the sign, leaves 2,147,483,647 seconds &mdash; a ceiling reached at 03:14:07 UTC on 19 January 2038. One second later the carry claims the sign bit and a machine reading two's complement sees not a larger number but a negative one: 13 December 1901. Nothing overflows loudly; the count simply becomes a date in the past, and everything that trusted it reasons from there. Switch the clock to <code>DEC</code> and the same instant is an unremarkable ten-digit number &mdash; the limit is invisible in base 10 and plain in base 2, which is the argument for owning an instrument that shows you the bits.</p>
+
         <h2>Where can I practice reading binary?</h2>
         <p>Its companion project <a href="https://github.com/Professor-Codephreak/binarytotext">binarytotext</a> converts text to binary and back in a terminal UI (plus standalone Python CLIs). It speaks the same 8-bit, space-separated dialect this clock displays &mdash; so you can decode a row by hand, then paste it in to check yourself:</p>
         <pre><code>bin2text 01001000 01100101 01101100 01101100 01101111
