@@ -1,17 +1,46 @@
-# JavaScript Binary Clock Widget (BCD & Binary Date)
+# Binary Clock 3d
 
-An interactive 3D binary clock packaged as a self-contained `<binary-clock>` Web Component. Drop one script tag into **any** page and place the clock anywhere: drag it to move, press-and-hold (or Shift-drag / right-drag) to tilt it in 3D, and pull the corner grip to resize. Position, size, rotation, and display modes persist in `localStorage`.
+**A draggable, tiltable 3D binary clock as a self-contained Web Component — plus a text ↔ binary converter in the same terminal face.**
 
-**Companion project:** [binarytotext](https://github.com/Professor-Codephreak/binarytotext) — convert text to binary and back in a terminal UI (and from the command line). It speaks the same 8-bit, space-separated dialect this clock displays, so it's the natural way to practice reading the rows.
-
-## Quick Start (embed in any page)
+Two custom elements, no build step, no dependencies, no framework. Drop a script tag into any page and the widgets float above it, remembering where the reader put them.
 
 ```html
 <script src="binary-clock.js"></script>
 <binary-clock></binary-clock>
 ```
 
-That's it — no build step, no dependencies. The component renders in shadow DOM (host-page styles cannot bleed in), floats above the page with `position: fixed`, and injects the VT323 Google Font link into the document head once (with a monospace fallback if offline).
+<sub>Reads the time as 8-bit bytes, BCD nibbles, or plain decimal · 12/24 hour · alarm, countdown, stopwatch · world clock · Ethereum blocktime · light and dark</sub>
+
+---
+
+### Documentation
+
+| Document | What's in it |
+| :--- | :--- |
+| **README** (this file) | Install, attributes, JavaScript API, theming |
+| **[TECHNICAL.md](TECHNICAL.md)** | Architecture and the reasoning behind it — shadow DOM, em-scaling, bit-cell rendering, drift-free ticking, the gesture state machine, persistence, host-page defences |
+| **[WORDPRESS.md](WORDPRESS.md)** | Embedding in WordPress: the markup, jsDelivr, `unfiltered_html`, `wpautop`, prose-mention gotchas, pinning, troubleshooting |
+| **[faq.html](faq.html)** | Reader-facing: how to read the display, gestures, panels |
+
+**Companion project:** [binarytotext](https://github.com/Professor-Codephreak/binarytotext) — the same 8-bit dialect as a terminal converter and a pair of Python CLIs. Decode a clock row by hand, then check yourself against it.
+
+---
+
+## Quick start
+
+```html
+<script src="binary-clock.js"></script>
+<binary-clock></binary-clock>
+```
+
+That is the whole integration. The component renders inside a shadow root, so host-page CSS cannot reach in and its own styles cannot leak out; it floats with `position: fixed`; and it injects the VT323 font link into `<head>` once, falling back to monospace offline.
+
+Add the converter beside it with one more pair of lines:
+
+```html
+<script src="binary-converter.js"></script>
+<binary-converter></binary-converter>
+```
 
 ## Live in WordPress (reference installation)
 
@@ -27,15 +56,16 @@ No plugin, no hosting, no build: the post body loads the scripts straight from t
 <binary-converter storage-key="rage-codephreak" scale="16" x="24" y="420"></binary-converter>
 ```
 
-Notes for WordPress:
+Essentials:
 
-* The elements render in shadow DOM, so theme CSS cannot break them; they float (`position: fixed`) above the post, and readers can drag/tilt/resize them as usual.
-* Give each page its own `storage-key` so saved positions do not collide between posts. The clock and converter can share one key — they use separate storage namespaces.
-* Dropping a second `<binary-clock>` on the page just shows the same time twice; `<binary-converter>` is the companion that earns its place beside it.
-* `wpautop` leaves `<script>` and custom elements alone; keep the tags on their own lines without blank lines between them.
-* Pin a tag or commit instead of `@main` (e.g. `@7e58b6e`) if you want the embed frozen. jsDelivr caches aggressively — a purge via `https://purge.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-clock.js` picks up a new push immediately.
+* The elements render in shadow DOM, so theme CSS cannot break them; they float above the post and readers can drag, tilt, and resize them.
+* Give each page its own `storage-key`. The clock and converter may share one — they use separate storage namespaces.
+* **One clock is enough.** A second `<binary-clock>` just shows the same time twice, and being `position: fixed`, it tends to cover whatever is beneath it.
+* Keep the tags on their own lines with no blank lines between them, so `wpautop` leaves them alone.
+* **Pin a commit** rather than `@main` if you want the embed stable and current: jsDelivr caches branch refs for hours, and a pinned SHA is served immediately.
 * `binary-field-og.png` works as the post's featured image.
-* Self-hosting instead of the CDN: upload both scripts to the Media Library and point the `src` at `/wp-content/uploads/…`.
+
+**[WORDPRESS.md](WORDPRESS.md) covers the rest** — `unfiltered_html` and KSES stripping, the unescaped-tag-in-prose trap (including the excerpt, which is easy to miss), adding the binarytotext terminal alongside these widgets, verification snippets, and a troubleshooting table.
 
 ## Interaction
 
@@ -280,14 +310,18 @@ Each instance saves `{position, scale, rotation, displayMode, hourMode}` under `
 ## File Structure
 ```txt
 .
-├── index.html         # Demo page: one <binary-clock> + one <binary-converter>
-├── faq.html           # FAQ: reading BIN/BCD, gestures, panels, embedding guide
-├── binary-converter.js # <binary-converter>: text ↔ binary with a SWAP toggle
-├── binary-field.png   # Opening image (artist.agent binary_field skill)
-├── binary-field-og.png # Same artwork at OpenGraph size (featured image)
-├── binary-clock.js    # The entire widget: custom element, styles, clock logic,
-│                      # move/rotate/resize interaction, persistence, font loader
-└── README.md
+├── binary-clock.js       # <binary-clock>: element, styles, clock logic,
+│                         #   move/tilt/resize, persistence, panels, font loader
+├── binary-converter.js   # <binary-converter>: text ↔ binary with a SWAP toggle
+├── index.html            # Demo page: one clock + one converter
+├── faq.html              # Reader-facing FAQ
+├── README.md             # Install, attributes, API, theming
+├── TECHNICAL.md          # Architecture and design rationale
+├── WORDPRESS.md          # Embedding guide for WordPress
+├── binary-field.png      # Opening image (artist.agent binary_field skill)
+├── binary-field-og.png   # OpenGraph size — featured image
+├── binary-field-card.png # Twitter/X card size
+└── binary-field-gold.png # Cypherpunk-gold variant
 ```
 
 ## Setup

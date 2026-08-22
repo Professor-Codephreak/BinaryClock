@@ -756,6 +756,7 @@
             clearInterval(this._swTimer); // stopwatch state survives; only the display refresh stops
             this._swTimer = null;
             this._stopBlockPolling();
+            this._stopAutoCenter();
             window.removeEventListener('resize', this._onWindowResize);
             document.removeEventListener('visibilitychange', this._onVisibilityChange);
             if (this._saveTimer) this._save(); // flush pending debounced save
@@ -938,13 +939,36 @@
                 this._pendingPos = null;
                 this.style.visibility = '';
                 this._autoCentered = wasAuto;
-                // Text metrics change once VT323 arrives; re-center if still untouched.
-                if (wasAuto && document.fonts && document.fonts.ready) {
-                    document.fonts.ready.then(() => {
-                        if (this._autoCentered && this.isConnected) this._fitAndPlace(null);
-                    });
+                // Text metrics change once VT323 arrives, which changes the
+                // widget's width — an auto-centred clock must follow. fonts.ready
+                // alone is not enough: it can resolve before the face has
+                // relaid out, leaving the clock visibly off-centre. Watch the
+                // box itself until the reader takes over placement.
+                if (wasAuto) {
+                    if (document.fonts && document.fonts.ready) {
+                        document.fonts.ready.then(() => {
+                            if (this._autoCentered && this.isConnected) this._fitAndPlace(null);
+                        });
+                    }
+                    this._watchAutoCenter();
                 }
             });
+        }
+
+        /** Keep an untouched clock centred while its own size is still settling. */
+        _watchAutoCenter() {
+            if (this._centerObserver || typeof ResizeObserver === 'undefined') return;
+            this._centerObserver = new ResizeObserver(() => {
+                if (!this._autoCentered || !this.isConnected) return this._stopAutoCenter();
+                this._fitAndPlace(null);
+            });
+            this._centerObserver.observe(this);
+        }
+
+        _stopAutoCenter() {
+            if (!this._centerObserver) return;
+            this._centerObserver.disconnect();
+            this._centerObserver = null;
         }
 
         _fitAndPlace(target) {
@@ -1087,6 +1111,7 @@
 
         _beginDrag() {
             this._autoCentered = false; // user has taken control of placement
+            this._stopAutoCenter();
             this.classList.add('dragging');
             if (this._drag.mode === 'move') this.classList.add('dragging-move');
         }
