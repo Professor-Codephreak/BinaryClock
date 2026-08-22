@@ -168,6 +168,18 @@ the reader scrolls into the article, so the text is never covered.
 Sizing tip: the widget is about `13.9 × scale` px wide, so to match a 512px logo
 use `scale="37"`.
 
+To **sit on the site logo** — sized to it, centred over it, a fixed gap from the
+top — name the logo and pin the alignment instead of guessing a scale:
+
+```html
+<binary-clock storage-key="post" dock="right" landing-align="top" landing-top="12"
+              landing-match=".custom-logo" dock-margin="12" dock-at="40"></binary-clock>
+```
+
+The clock measures the logo on arrival (and again on resize and on every return
+from the dock), so it tracks a responsive header; `dock-at="40"` sends it to the
+small view as soon as the reader scrolls down at all.
+
 ## The Year 2038 problem, on the face of the clock
 
 Open the `BLK` panel and look at the `U:` row. That is not a decorative readout —
@@ -301,6 +313,9 @@ All attributes are optional and act as **first-run defaults**; saved state wins 
 | `landing-top` | px number | Space reserved above the clock for a page heading (default 96); the landing position centres in the room below it |
 | `dock-scale` | px number | Base font size while docked (default 16) |
 | `dock-at` | px number | Scroll depth that triggers docking (default: 35% of viewport height, minimum 120px) |
+| `landing-align` | `center` \| `top` | Where the landing clock sits vertically: centred below `landing-top` (default) or pinned **at** `landing-top` |
+| `landing-match` | CSS selector | Size the landing clock to that element's width and centre over it (e.g. a site logo: `landing-match=".custom-logo"`) |
+| `dock-margin` | px number | Gap from the docked edge, and from the top when `landing-align="top"` (default 24) |
 
 ```html
 <binary-clock storage-key="desk" display-mode="bcd" hour-mode="12" x="40" y="40" scale="20"></binary-clock>

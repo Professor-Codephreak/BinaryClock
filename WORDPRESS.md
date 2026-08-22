@@ -78,6 +78,9 @@ font is injected into `<head>` automatically, with a monospace fallback offline.
 | `landing-top` | px | Heading allowance above the landing position (default 96) |
 | `dock-scale` | px | Size while docked (default 16) |
 | `dock-at` | px | Scroll depth that triggers docking (default 35% of viewport height) |
+| `landing-align` | `center` \| `top` | Landing clock centred below `landing-top` (default) or pinned at it |
+| `landing-match` | CSS selector | Size to and centre over that element (a logo) |
+| `dock-margin` | px | Gap from the docked edge / top (default 24) |
 
 The converter takes `storage-key`, `mode` (`text2bin` | `bin2text`), `theme`,
 `x`, `y`, `scale`, `no-persist`.
@@ -108,6 +111,18 @@ heading is never covered — and glides into the right margin at `dock-scale`
 once the reader scrolls into the article. Scrolling back to the top brings it
 home. The first time the reader drags or resizes it, docking switches off for
 good: their placement outranks yours, and that choice persists.
+
+Or let it measure the logo itself and sit right on it, 12 px from the top
+(this is what the reference post does):
+
+```html
+<binary-clock storage-key="my-post" dock="right" landing-align="top" landing-top="12"
+              landing-match=".custom-logo" dock-margin="12" dock-at="40"></binary-clock>
+```
+
+`landing-match` takes any CSS selector (`.custom-logo` is what WordPress gives
+a Customizer logo); `landing-align="top"` pins the clock at `landing-top` instead
+of centring it below; `dock-at="40"` docks on the first scroll.
 
 Match the clock to a logo or hero image by width: the widget is roughly
 `13.9 × scale` px wide, so `scale="37"` ≈ 512 px. Lean into the translucent face

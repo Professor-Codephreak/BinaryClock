@@ -653,6 +653,9 @@
             this._landingTop = DEFAULT_LANDING_TOP;
             this._dockScale = DEFAULT_DOCK_SCALE;
             this._dockAt = null;          // scroll depth that triggers docking; null = auto
+            this._landingAlign = 'center'; // 'center' (below landing-top) | 'top' (at landing-top)
+            this._landingMatch = null;    // CSS selector whose width the landing clock matches
+            this._dockMargin = DEFAULT_DOCK_MARGIN;
             this._landingBase = null;     // base size to restore when it returns to landing
             this._docked = false;
             this._userPlaced = false;     // the reader has dragged or resized it themselves
@@ -946,6 +949,12 @@
             }
             const dockAt = parseFloat(this.getAttribute('dock-at'));
             if (Number.isFinite(dockAt) && dockAt >= 0) this._dockAt = dockAt;
+            const align = (this.getAttribute('landing-align') || '').trim().toLowerCase();
+            if (align === 'top' || align === 'center') this._landingAlign = align;
+            const match = (this.getAttribute('landing-match') || '').trim();
+            if (match) this._landingMatch = match;
+            const dockMargin = parseFloat(this.getAttribute('dock-margin'));
+            if (Number.isFinite(dockMargin) && dockMargin >= 0) this._dockMargin = dockMargin;
             if (this._dockSide && !this._userPlaced) {
                 this._landingBase = this._base;
                 this._pendingPos = null;   // landing placement owns the position
@@ -1061,21 +1070,55 @@
             return Math.max(120, window.innerHeight * 0.35);
         }
 
-        /** Centred in the space below the heading allowance. */
+        /** The element a `landing-match` selector names, if it is laid out. */
+        _matchTarget() {
+            if (!this._landingMatch) return null;
+            let els;
+            try { els = document.querySelectorAll(this._landingMatch); } catch (e) { return null; }
+            for (const el of els) {
+                const r = el.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0) return r;
+            }
+            return null;
+        }
+
+        /**
+         * Size the landing clock to the matched element's width (the widget scales
+         * linearly with its base size). Returns true when the base changed.
+         */
+        _matchLanding() {
+            const r = this._matchTarget();
+            if (!r) return false;
+            const w = this.getBoundingClientRect().width;
+            if (!w) return false;
+            const base = Math.min(MAX_BASE, Math.max(MIN_BASE, this._base * (r.width / w)));
+            if (Math.abs(base - this._base) < 0.05) return false;
+            this._base = base;
+            this._landingBase = base;
+            this._applyBase();
+            return true;
+        }
+
+        /**
+         * Centred horizontally; vertically either centred in the space below the
+         * heading allowance (default) or pinned at `landing-top` (`landing-align="top"`).
+         * With `landing-match`, it centres over that element instead.
+         */
         _landingPos(rect) {
             const top = Math.min(this._landingTop, Math.max(0, window.innerHeight - rect.height));
-            return {
-                x: (window.innerWidth - rect.width) / 2,
-                y: top + Math.max(0, (window.innerHeight - top - rect.height) / 2)
-            };
+            const m = this._matchTarget();
+            const x = m ? m.left + (m.width - rect.width) / 2 : (window.innerWidth - rect.width) / 2;
+            if (this._landingAlign === 'top') return { x, y: top };
+            return { x, y: top + Math.max(0, (window.innerHeight - top - rect.height) / 2) };
         }
 
         /** Tucked against the docked edge, clear of the article. */
         _dockPos(width, height) {
-            const m = DEFAULT_DOCK_MARGIN;
+            const m = this._dockMargin;
+            const y = this._landingAlign === 'top' ? m : Math.min(m + this._landingTop / 2, Math.max(m, window.innerHeight - height - m));
             return {
                 x: this._dockSide === 'left' ? m : Math.max(m, window.innerWidth - width - m),
-                y: Math.min(m + this._landingTop / 2, Math.max(m, window.innerHeight - height - m))
+                y: Math.max(0, Math.min(y, window.innerHeight - height))
             };
         }
 
@@ -1098,7 +1141,14 @@
             if (this._docked === docked || !this._dockActive) return;
             this._docked = docked;
             const rect = this.getBoundingClientRect();
-            const targetBase = docked ? this._dockScale : (this._landingBase ?? this._base);
+            let targetBase = docked ? this._dockScale : (this._landingBase ?? this._base);
+            if (!docked) {
+                const m = this._matchTarget();
+                if (m && rect.width && this._base) {
+                    targetBase = Math.min(MAX_BASE, Math.max(MIN_BASE, (rect.width / this._base) ? m.width / (rect.width / this._base) : targetBase));
+                    this._landingBase = targetBase;
+                }
+            }
             // The box is mid-transition, so scale the current measurement rather
             // than waiting a frame — that way position and size move together.
             const k = this._base ? targetBase / this._base : 1;
@@ -1133,6 +1183,9 @@
                 this._applyBase();
                 rect = this.getBoundingClientRect();
             }
+            if (!target && this._dockActive && !this._docked && this._matchLanding()) {
+                rect = this.getBoundingClientRect();
+            }
             const pos = target
                 || (this._dockActive
                     ? (this._docked ? this._dockPos(rect.width, rect.height) : this._landingPos(rect))
@@ -1165,6 +1218,7 @@
 
         _onWindowResize() {
             if (this._dockActive) {
+                if (!this._docked) this._matchLanding();
                 const rect = this.getBoundingClientRect();
                 this._pos = this._clampPos(
                     this._docked ? this._dockPos(rect.width, rect.height) : this._landingPos(rect), rect);
