@@ -52,9 +52,13 @@ No plugin, no hosting, no build: the post body loads the scripts straight from t
 ```html
 <script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-clock.js"></script>
 <script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-converter.js"></script>
-<binary-clock storage-key="rage-codephreak"></binary-clock>
+<binary-clock storage-key="rage-codephreak" scale="37" dock="right"></binary-clock>
 <binary-converter storage-key="rage-codephreak" scale="16" x="24" y="420"></binary-converter>
 ```
+
+The clock lands centred as the post's opening feature and tucks itself into the
+right margin once the reader scrolls in — see [Landing mode](#landing-mode-dock-on-scroll).
+Omit `dock` and `scale` for a plain, regular-size clock that stays put.
 
 Essentials:
 
@@ -63,6 +67,7 @@ Essentials:
 * **One clock is enough.** A second `<binary-clock>` just shows the same time twice, and being `position: fixed`, it tends to cover whatever is beneath it.
 * Keep the tags on their own lines with no blank lines between them, so `wpautop` leaves them alone.
 * **Pin a commit** rather than `@main` if you want the embed stable and current: jsDelivr caches branch refs for hours, and a pinned SHA is served immediately.
+* `scale="37"` matches a 512px logo (the widget is about `13.9 × scale` px wide); `dock="right"` sends it to the margin on scroll.
 * `binary-field-og.png` works as the post's featured image.
 
 **[WORDPRESS.md](WORDPRESS.md) covers the rest** — `unfiltered_html` and KSES stripping, the unescaped-tag-in-prose trap (including the excerpt, which is easy to miss), adding the binarytotext terminal alongside these widgets, verification snippets, and a troubleshooting table.

@@ -70,12 +70,12 @@
         <a href="https://github.com/Professor-Codephreak/binarytotext" title="binarytotext — convert text to binary and back in a terminal UI">BIN&harr;TXT</a>
         <a href="faq.html" title="How to read the clock and embed it in your own project">FAQ</a>
     </nav>
-    <p class="hints">drag to move &middot; press-and-hold the center to tilt (stops at &plusmn;80&deg;) &middot; press-and-hold the edges to grab &amp; drop &middot; double-click to face front &middot; corner grips: rotate (top-left) / resize (bottom-right) &middot; buttons cycle BIN/BCD/DEC &amp; toggle 12/24, DATE, theme &middot; ALM opens alarm/countdown/stopwatch &middot; TZ opens world clock &middot; BLK opens blocktime (Ethereum head block + Unix epoch) &middot; SWAP flips the converter between TXT&rarr;BIN and BIN&rarr;TXT</p>
+    <p class="hints">drag to move &middot; press-and-hold the center to tilt (stops at &plusmn;80&deg;) &middot; press-and-hold the edges to grab &amp; drop &middot; double-click to face front &middot; corner grips: rotate (top-left) / resize (bottom-right) &middot; buttons cycle BIN/BCD/DEC &amp; toggle 12/24, DATE, theme &middot; ALM opens alarm/countdown/stopwatch &middot; TZ opens world clock &middot; BLK opens blocktime (Ethereum head block + Unix epoch) &middot; SWAP flips the converter between TXT&rarr;BIN and BIN&rarr;TXT &middot; scroll to send the clock to its dock</p>
 
     <script src="binary-clock.js?v=8"></script>
     <script src="binary-converter.js?v=1"></script>
 
-    <binary-clock storage-key="main"></binary-clock>
+    <binary-clock storage-key="main" dock="right"></binary-clock>
     <binary-converter storage-key="main" x="40" y="300" scale="18"></binary-converter>
 </body>
 </html>

@@ -116,7 +116,8 @@ S: 00001010  =   8 + 2      =  10   &rarr; 22:37:10</code></pre>
         <ul>
             <li><code>storage-key</code> namespaces persistence &mdash; give each instance its own key.</li>
             <li><code>display-mode</code> (<code>binary</code>|<code>bcd</code>|<code>time</code>), <code>hour-mode</code> (<code>24</code>|<code>12</code>), <code>date-mode</code>, <code>theme</code>.</li>
-            <li><code>scale</code> is the base font size in px (12&ndash;64); everything inside is em-based.</li>
+            <li><code>scale</code> is the base font size in px (12&ndash;64); everything inside is em-based, and the widget is about <code>13.9 &times; scale</code> px wide &mdash; so <code>scale="37"</code> matches a 512px logo.</li>
+            <li><code>dock="right"</code> (or <code>left</code>) turns on <strong>landing mode</strong>, with <code>landing-top</code> reserving room for a heading and <code>dock-scale</code> setting the docked size.</li>
             <li><code>rpc</code> points the blocktime panel at your own EVM JSON-RPC endpoint.</li>
             <li><code>no-persist</code> disables localStorage entirely.</li>
         </ul>
@@ -148,9 +149,10 @@ clock.addEventListener('binary-clock-alarm', e =&gt; console.log(e.detail));</co
         <p>Add a <strong>Custom HTML</strong> block that loads both scripts from the jsDelivr CDN &mdash; no plugin, no hosting, no build. One clock plus the converter, rather than a second clock repeating the same time:</p>
         <pre><code>&lt;script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-clock.js"&gt;&lt;/script&gt;
 &lt;script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-converter.js"&gt;&lt;/script&gt;
-&lt;binary-clock storage-key="rage-codephreak"&gt;&lt;/binary-clock&gt;
+&lt;binary-clock storage-key="rage-codephreak" scale="37" dock="right"&gt;&lt;/binary-clock&gt;
 &lt;binary-converter storage-key="rage-codephreak" scale="16" x="24" y="420"&gt;&lt;/binary-converter&gt;</code></pre>
-        <p><strong>One</strong> clock element is enough &mdash; a second instance only repeats the same time at a different size. Leave the <code>scale</code> attribute off the clock to get the regular size.</p>
+        <p><code>dock="right"</code> is <strong>landing mode</strong>: the clock arrives centred as the page&rsquo;s opening feature &mdash; below an allowance for the heading &mdash; then glides into the right margin at a small size once you scroll into the article, so it never covers the text. Scrolling back to the top brings it home, and the moment you drag or resize it yourself, docking switches off for good. Drop <code>dock</code> and <code>scale</code> for a plain, regular-size clock that stays where it is placed.</p>
+        <p><strong>One</strong> clock element is enough &mdash; a second instance only repeats the same time at a different size.</p>
         <p>Both widgets are <code>position: fixed</code> and float above the post, so the block can sit anywhere in it. Give each page its own <code>storage-key</code> (the clock and converter can share one &mdash; they use separate storage namespaces). Keep the tags on their own lines without blank lines between them, so <code>wpautop</code> leaves them alone.</p>
 
         <h2>What is the opening image?</h2>

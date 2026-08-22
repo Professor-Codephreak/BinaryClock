@@ -19,12 +19,18 @@ One **Custom HTML** block. No plugin, no theme edit, no upload, no build step:
 ```html
 <script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-clock.js"></script>
 <script src="https://cdn.jsdelivr.net/gh/Professor-Codephreak/BinaryClock@main/binary-converter.js"></script>
-<binary-clock storage-key="my-post"></binary-clock>
+<binary-clock storage-key="my-post" scale="37" dock="right"></binary-clock>
 <binary-converter storage-key="my-post" scale="16" x="24" y="420"></binary-converter>
 ```
 
 Both widgets are `position: fixed`, so they float above the article and the
-block can live anywhere in the post. Everything below explains the choices.
+block can live anywhere in the post.
+
+`dock="right"` is **landing mode**: the clock arrives centred as the page's
+opening feature — below an allowance for your heading — then glides into the
+right margin at a small size once the reader scrolls into the article, so the
+text is never covered (§3.2). Drop `dock` for a clock that simply sits where it
+is placed. Everything below explains the choices.
 
 ---
 
