@@ -4,6 +4,9 @@
 
 Two custom elements, no build step, no dependencies, no framework. Drop a script tag into any page and the widgets float above it, remembering where the reader put them.
 
+**Live demo: [binaryclock.pythai.net](https://binaryclock.pythai.net/)** — the clock and the converter running exactly as this repository ships them ([FAQ](https://binaryclock.pythai.net/faq.html)).
+**In an article: [Professor Codephreak Does It Again](https://rage.pythai.net/professor-codephreak-binary-clock-binarytotext/)** on rage.pythai.net — both tools explained and embedded live in a WordPress post.
+
 ```html
 <script src="binary-clock.js"></script>
 <binary-clock></binary-clock>

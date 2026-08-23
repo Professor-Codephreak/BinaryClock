@@ -186,10 +186,19 @@ clock.addEventListener('binary-clock-alarm', e =&gt; console.log(e.detail));</co
 Text: Hello</code></pre>
         <p>The clock shows you time as bytes; binarytotext shows you everything else as bytes.</p>
 
+        <h2>Where is the source?</h2>
+        <p>All of it, in one repository: <a href="https://github.com/Professor-Codephreak/BinaryClock">github.com/Professor-Codephreak/BinaryClock</a> &mdash; <code>binary-clock.js</code> (the clock), <code>binary-converter.js</code> (the converter widget), and the two pages you are looking at. No build step and no dependencies: the file the repository holds is the file this page runs. Read it, fork it, or drop it into your own project.</p>
+        <ul>
+            <li><a href="https://github.com/Professor-Codephreak/BinaryClock">BinaryClock</a> &mdash; source, README, <a href="https://github.com/Professor-Codephreak/BinaryClock/blob/main/TECHNICAL.md">TECHNICAL.md</a>, <a href="https://github.com/Professor-Codephreak/BinaryClock/blob/main/WORDPRESS.md">WORDPRESS.md</a></li>
+            <li><a href="https://github.com/Professor-Codephreak/binarytotext">binarytotext</a> &mdash; the companion converter (terminal UI + Python CLIs)</li>
+            <li><a href="https://binaryclock.pythai.net/">binaryclock.pythai.net</a> &mdash; this live display version</li>
+            <li><a href="https://rage.pythai.net/professor-codephreak-binary-clock-binarytotext/">The article on rage.pythai.net</a> &mdash; both tools explained and embedded live in a WordPress post</li>
+        </ul>
+
         <h2>Does it call home?</h2>
         <p>Two network touches only: the VT323 font from Google Fonts (optional &mdash; it falls back to monospace), and, <em>only while the BLK panel is open</em>, a public Ethereum JSON-RPC endpoint polled every 12 seconds for the head block. Nothing else leaves the page; all state lives in your browser&rsquo;s localStorage.</p>
 
-        <p class="topnav" style="margin-top:2.5rem"><a href="index.html">&larr; back to the clock</a> &nbsp;&middot;&nbsp; <a href="https://github.com/Professor-Codephreak/binarytotext">binarytotext &rarr;</a></p>
+        <p class="topnav" style="margin-top:2.5rem"><a href="index.html">&larr; back to the clock</a> &nbsp;&middot;&nbsp; <a href="https://github.com/Professor-Codephreak/BinaryClock">source on GitHub &rarr;</a> &nbsp;&middot;&nbsp; <a href="https://github.com/Professor-Codephreak/binarytotext">binarytotext &rarr;</a></p>
         <p class="dim">binaryclock &copy; 2025 Gregory L. Magnusson &mdash; BANKON License</p>
     </main>
 
