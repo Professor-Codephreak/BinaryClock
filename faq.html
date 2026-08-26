@@ -82,7 +82,7 @@ S: 00001010  =   8 + 2      =  10   &rarr; 22:37:10</code></pre>
         </table>
 
         <h2>What is DEC?</h2>
-        <p>A plain decimal digital readout &mdash; ordinary <code>22:37:10</code>. The <code>BIN</code> button cycles BIN &rarr; BCD &rarr; DEC; hovering it explains the mode you are looking at.</p>
+        <p>A plain decimal digital readout &mdash; ordinary <code>22:37:10</code>. The <code>BIN</code> button cycles BIN &rarr; BCD &rarr; DEC &rarr; XII (analog dial, Roman numerals) &rarr; ANA (analog dial, decimal numerals); hovering it explains the mode you are looking at.</p>
 
         <h2>How do I switch 12-hour / 24-hour?</h2>
         <p>The <code>12H</code>/<code>24H</code> button toggles the hour format in <strong>every</strong> display mode &mdash; 24h binary, 12h binary, BCD, and decimal. It is labeled with the format it switches to. In 12-hour mode the hours row (and each world-clock row) carries a small dim AM/PM mark, so no information is lost in the binary views.</p>
@@ -115,7 +115,7 @@ S: 00001010  =   8 + 2      =  10   &rarr; 22:37:10</code></pre>
               alarm="07:30" timezones="UTC,Asia/Tokyo"&gt;&lt;/binary-clock&gt;</code></pre>
         <ul>
             <li><code>storage-key</code> namespaces persistence &mdash; give each instance its own key.</li>
-            <li><code>display-mode</code> (<code>binary</code>|<code>bcd</code>|<code>time</code>), <code>hour-mode</code> (<code>24</code>|<code>12</code>), <code>date-mode</code>, <code>theme</code>.</li>
+            <li><code>display-mode</code> (<code>binary</code>|<code>bcd</code>|<code>time</code>|<code>roman</code>|<code>analog</code>), <code>hour-mode</code> (<code>24</code>|<code>12</code>), <code>date-mode</code>, <code>theme</code>.</li>
             <li><code>scale</code> is the base font size in px (12&ndash;64); everything inside is em-based, and the widget is about <code>13.9 &times; scale</code> px wide &mdash; so <code>scale="37"</code> matches a 512px logo.</li>
             <li><code>dock="right"</code> (or <code>left</code>) turns on <strong>landing mode</strong>, with <code>landing-top</code> reserving room for a heading and <code>dock-scale</code> setting the docked size.</li>
             <li><code>rpc</code> points the blocktime panel at your own EVM JSON-RPC endpoint.</li>

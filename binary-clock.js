@@ -16,14 +16,50 @@
     const DAY_BITS = 5;
     const TIME_STD_BITS = 8; // H/M/S each render as one 8-position byte in standard binary
 
-    // Display modes cycle in this order; 'binary' is the default.
-    const DISPLAY_MODES = ['binary', 'bcd', 'time'];
-    const DISPLAY_MODE_LABELS = { binary: 'BIN', bcd: 'BCD', time: 'DEC' };
+    // Display modes cycle in this order; 'binary' is the default. The two analog faces are
+    // one dial with two numeral sets — 'roman' rings it with XII…XI, 'analog' with 12…11 —
+    // so the same toggle that reaches decimal digits also reaches the decimal dial.
+    const DISPLAY_MODES = ['binary', 'bcd', 'time', 'roman', 'analog'];
+    const DISPLAY_MODE_LABELS = { binary: 'BIN', bcd: 'BCD', time: 'DEC', roman: 'XII', analog: 'ANA' };
     const DISPLAY_MODE_TITLES = {
         binary: 'BIN — standard binary: hours, minutes, and seconds each shown as one 8-bit byte (e.g. 22 = 00010110). Click for BCD.',
         bcd: 'BCD — binary-coded decimal: each decimal digit shown as its own 4-bit group (e.g. 22 = 0010 0010). Click for DEC.',
-        time: 'DEC — plain decimal digital readout (e.g. 22). Click for BIN (standard binary).'
+        time: 'DEC — plain decimal digital readout (e.g. 22). Click for XII (analog, Roman numerals).',
+        roman: 'XII — analog dial with Roman numerals. Click for ANA (analog, decimal numerals).',
+        analog: 'ANA — analog dial with decimal numerals. Click for BIN (standard binary).'
     };
+    const ROMAN_HOURS = ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+
+    /** The analog dial as an SVG string: numeral ring + minute ticks + three hands.
+     *  Numerals are placed by trigonometry at build time; only the hands move afterward.
+     *  'IIII' follows horological tradition (visual balance against VIII). */
+    function analogFaceSVG(roman) {
+        const C = 60, R = 54, NR = 44; // viewBox centre, face radius, numeral ring radius
+        let ticks = '', nums = '';
+        for (let i = 0; i < 60; i++) {
+            const a = (i / 60) * 2 * Math.PI;
+            const major = i % 5 === 0;
+            const r1 = major ? R - 5 : R - 2.5;
+            ticks += `<line x1="${(C + r1 * Math.sin(a)).toFixed(2)}" y1="${(C - r1 * Math.cos(a)).toFixed(2)}"`
+                   + ` x2="${(C + R * Math.sin(a)).toFixed(2)}" y2="${(C - R * Math.cos(a)).toFixed(2)}"`
+                   + ` class="${major ? 'ana-tick-major' : 'ana-tick'}"/>`;
+        }
+        for (let h = 0; h < 12; h++) {
+            const a = (h / 12) * 2 * Math.PI;
+            const label = roman ? ROMAN_HOURS[h] : (h === 0 ? '12' : String(h));
+            nums += `<text x="${(C + NR * Math.sin(a)).toFixed(2)}" y="${(C - NR * Math.cos(a)).toFixed(2)}"`
+                  + ` class="ana-num" text-anchor="middle" dominant-baseline="central">${label}</text>`;
+        }
+        return `<svg viewBox="0 0 120 120" class="ana-svg" aria-hidden="true">`
+             + `<circle cx="${C}" cy="${C}" r="${R + 3}" class="ana-rim"/>`
+             + `<circle cx="${C}" cy="${C}" r="${R}" class="ana-face"/>`
+             + ticks + nums
+             + `<line x1="${C}" y1="${C + 7}" x2="${C}" y2="${C - 26}" class="ana-hand-h"/>`
+             + `<line x1="${C}" y1="${C + 9}" x2="${C}" y2="${C - 38}" class="ana-hand-m"/>`
+             + `<line x1="${C}" y1="${C + 12}" x2="${C}" y2="${C - 46}" class="ana-hand-s"/>`
+             + `<circle cx="${C}" cy="${C}" r="2.4" class="ana-hub"/>`
+             + `</svg>`;
+    }
 
     const DATE_MODES = ['binary', 'human'];
     const THEMES = ['dark', 'light'];
@@ -231,6 +267,22 @@
             align-items: flex-start;
             gap: 0.52em;
         }
+        /* Analog dial (XII / ANA modes) — same terminal palette, hands in the glow color */
+        .analog-wrap { align-self: center; width: 7.6em; }
+        .ana-svg { width: 100%; height: auto; display: block; }
+        .ana-rim { fill: none; stroke: var(--_dim); stroke-width: 1.5; }
+        .ana-face { fill: rgba(0, 0, 0, 0.25); stroke: var(--_c); stroke-width: 0.8; }
+        .ana-tick { stroke: var(--_dim); stroke-width: 0.7; }
+        .ana-tick-major { stroke: var(--_c); stroke-width: 1.2; }
+        .ana-num { fill: var(--_c); font-family: inherit; font-size: 8.5px;
+                   text-shadow: 0 0 3px var(--_glow); }
+        .ana-hand-h { stroke: var(--_c); stroke-width: 3; stroke-linecap: round;
+                      transform-origin: 60px 60px; }
+        .ana-hand-m { stroke: var(--_c); stroke-width: 2; stroke-linecap: round;
+                      transform-origin: 60px 60px; }
+        .ana-hand-s { stroke: var(--_hi); stroke-width: 0.9; stroke-linecap: round;
+                      transform-origin: 60px 60px; filter: drop-shadow(0 0 2px var(--_glow)); }
+        .ana-hub { fill: var(--_c); }
         .time-section { display: flex; flex-direction: row; align-items: baseline; gap: 0.347em; width: 100%; }
         .label { font-size: 1em; color: var(--_c); text-shadow: 0 0 0.22em var(--_glow); flex-shrink: 0; width: 0.972em; text-align: right; }
         .binary-time {
@@ -394,7 +446,7 @@
                     <button id="toggle-theme-btn" title="Toggle Dark/Light Theme">LHT</button>
                     <button id="toggle-date-btn" title="Toggle Binary / Human-Readable Date">DATE</button>
                     <button id="toggle-hour-mode-btn" title="Toggle 12/24 Hour Format">12H</button>
-                    <button id="toggle-mode-btn" title="Cycle Time Display: Binary / BCD / Decimal">BIN</button>
+                    <button id="toggle-mode-btn" title="Cycle Time Display: Binary / BCD / Decimal / Analog (Roman) / Analog (Decimal)">BIN</button>
                 </div>
                 <div class="date-display">
                     <div><span class="date-label">Y:</span><span class="binary-date" id="year-binary">Loading..</span></div>
@@ -402,6 +454,7 @@
                     <div><span class="date-label">D:</span><span class="binary-date" id="day-binary">...</span></div>
                 </div>
                 <div class="binary-clock">
+                    <div class="analog-wrap" id="analog-wrap" hidden></div>
                     <div class="time-section hours"><span class="label">H:</span><span class="binary-time" id="hours-binary">...</span></div>
                     <div class="time-section minutes"><span class="label">M:</span><span class="binary-time" id="minutes-binary">...</span></div>
                     <div class="time-section seconds"><span class="label">S:</span><span class="binary-time" id="seconds-binary">...</span></div>
@@ -590,6 +643,8 @@
             this._monthEl = root.getElementById('month-binary');
             this._dayEl = root.getElementById('day-binary');
             this._hoursEl = root.getElementById('hours-binary');
+            this._analogWrap = root.getElementById('analog-wrap');
+            this._analogNumerals = null;       // which numeral set the built dial carries
             this._minutesEl = root.getElementById('minutes-binary');
             this._secondsEl = root.getElementById('seconds-binary');
             this._secondsBar = root.getElementById('seconds-bar');
@@ -1800,7 +1855,10 @@
             if (this._displayMode === 'bcd') {
                 cells = bitCells([hStr, mStr, sStr]
                     .map((d) => decimalToBCD(d[0]) + ' ' + decimalToBCD(d[1])).join(':'));
-            } else if (this._displayMode === 'time') {
+            } else if (this._displayMode === 'time' || this._displayMode === 'roman'
+                       || this._displayMode === 'analog') {
+                // world-clock / blocktime rows have no dial — in the analog modes they
+                // fall back to the decimal readout rather than pretending
                 cells = litCell(`${hStr}:${mStr}:${sStr}`);
             } else {
                 cells = bitCells(hours.toString(2).padStart(TIME_STD_BITS, '0') + ':'
@@ -1880,6 +1938,24 @@
             }
         }
 
+        /** Builds the dial once per numeral set, then only rotates the hands each tick.
+         *  Hour hand creeps with minutes, minute hand with seconds; the second hand steps —
+         *  the same 1 Hz drift-free tick that drives every other mode. */
+        _renderAnalog(now, rawHours24) {
+            const numerals = this._displayMode; // 'roman' | 'analog'
+            if (this._analogNumerals !== numerals) {
+                this._analogWrap.innerHTML = analogFaceSVG(numerals === 'roman');
+                this._analogNumerals = numerals;
+                this._anaH = this._analogWrap.querySelector('.ana-hand-h');
+                this._anaM = this._analogWrap.querySelector('.ana-hand-m');
+                this._anaS = this._analogWrap.querySelector('.ana-hand-s');
+            }
+            const s = now.getSeconds(), m = now.getMinutes(), h = rawHours24 % 12;
+            this._anaH.style.transform = `rotate(${h * 30 + m / 2}deg)`;
+            this._anaM.style.transform = `rotate(${m * 6 + s / 10}deg)`;
+            this._anaS.style.transform = `rotate(${s * 6}deg)`;
+        }
+
         _updateClock() {
             try {
                 const now = new Date();
@@ -1909,10 +1985,16 @@
                 const minutesStr = String(now.getMinutes()).padStart(2, '0');
                 const secondsStr = String(now.getSeconds()).padStart(2, '0');
 
-                // 3. Update Time Display (Based on displayMode Binary/BCD/Decimal).
+                // 3. Update Time Display (Based on displayMode Binary/BCD/Decimal/Analog).
                 // In 12h mode every encoding carries a dim AM/PM annotation.
                 const meridiem = (this._hourMode === '12') ? (rawHours24 < 12 ? ' AM' : ' PM') : '';
-                if (this._displayMode === 'bcd') {
+                const analog = this._displayMode === 'roman' || this._displayMode === 'analog';
+                this._analogWrap.hidden = !analog;
+                for (const el of [this._hoursEl, this._minutesEl, this._secondsEl])
+                    el.parentElement.hidden = analog;   // the dial replaces the H/M/S rows
+                if (analog) {
+                    this._renderAnalog(now, rawHours24);
+                } else if (this._displayMode === 'bcd') {
                     renderCells(this._hoursEl,
                         bitCells(decimalToBCD(hoursStr[0]) + ' ' + decimalToBCD(hoursStr[1])).concat(auxCell(meridiem)));
                     renderCells(this._minutesEl, bitCells(decimalToBCD(minutesStr[0]) + ' ' + decimalToBCD(minutesStr[1])));

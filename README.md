@@ -12,7 +12,7 @@ Two custom elements, no build step, no dependencies, no framework. Drop a script
 <binary-clock></binary-clock>
 ```
 
-<sub>Reads the time as 8-bit bytes, BCD nibbles, or plain decimal · 12/24 hour · alarm, countdown, stopwatch · world clock · Ethereum blocktime · light and dark</sub>
+<sub>Reads the time as 8-bit bytes, BCD nibbles, plain decimal, or an analog dial (Roman or decimal numerals) · 12/24 hour · alarm, countdown, stopwatch · world clock · Ethereum blocktime · light and dark</sub>
 
 ---
 
@@ -302,7 +302,7 @@ All attributes are optional and act as **first-run defaults**; saved state wins 
 | Attribute | Values | Description |
 | :--- | :--- | :--- |
 | `storage-key` | any string | localStorage namespace (`binary-clock:v1:<key>`). Set explicit keys when using multiple instances. |
-| `display-mode` | `binary` \| `bcd` \| `time` | Initial time display (default `binary`; `time` = decimal digital readout) |
+| `display-mode` | `binary` \| `bcd` \| `time` \| `roman` \| `analog` | Initial time display (default `binary`; `time` = decimal digital readout; `roman`/`analog` = analog dial with Roman or decimal numerals) |
 | `hour-mode` | `24` \| `12` | Initial hour format (default `24`) |
 | `date-mode` | `binary` \| `human` | Initial date format (default `binary`) |
 | `theme` | `dark` \| `light` | Initial theme (default `dark`: green-on-black; `light`: deep green on a pale face) |
