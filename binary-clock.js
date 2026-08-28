@@ -19,14 +19,32 @@
     const DAY_BITS = 5;
     const TIME_STD_BITS = 8; // H/M/S each render as one 8-position byte in standard binary
 
-    // Display modes cycle in this order; 'binary' is the default.
-    const DISPLAY_MODES = ['binary', 'bcd', 'time'];
-    const DISPLAY_MODE_LABELS = { binary: 'BIN', bcd: 'BCD', time: 'DEC' };
+    // Display modes are numeral systems and cycle in this order; 'binary' is the
+    // default. They govern the H/M/S rows, the world-clock and blocktime rows,
+    // and the numerals on the analog dial (ANA), which is a separate toggle.
+    const DISPLAY_MODES = ['binary', 'bcd', 'time', 'roman'];
+    const DISPLAY_MODE_LABELS = { binary: 'BIN', bcd: 'BCD', time: 'DEC', roman: 'XII' };
     const DISPLAY_MODE_TITLES = {
         binary: 'BIN — standard binary: hours, minutes, and seconds each shown as one 8-bit byte (e.g. 22 = 00010110). Click for BCD.',
         bcd: 'BCD — binary-coded decimal: each decimal digit shown as its own 4-bit group (e.g. 22 = 0010 0010). Click for DEC.',
-        time: 'DEC — plain decimal digital readout (e.g. 22). Click for BIN (standard binary).'
+        time: 'DEC — plain decimal digital readout (e.g. 22). Click for XII (Roman numerals).',
+        roman: 'XII — Roman numerals (e.g. 22 = XXII; zero, which Rome never wrote, shows as N for nulla). Click for BIN (standard binary).'
     };
+    // Dial numerals in XII mode: IIII rather than IV, per horological tradition
+    // (visual balance against VIII). The rows use standard subtractive notation.
+    const ROMAN_HOURS = ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+    const ROMAN_DIGITS = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'],
+        [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+
+    /** 0–3999 as a Roman numeral; 0 is N (medieval nulla), which Rome had no sign for. */
+    function toRoman(n) {
+        n = Math.floor(n);
+        if (n <= 0) return 'N';
+        if (n >= 4000) return String(n);
+        let out = '';
+        for (const [v, sym] of ROMAN_DIGITS) while (n >= v) { out += sym; n -= v; }
+        return out;
+    }
 
     const DATE_MODES = ['binary', 'human'];
     const THEMES = ['dark', 'light'];
@@ -453,8 +471,8 @@
                     <button id="toggle-theme-btn" title="Toggle Dark/Light Theme">LHT</button>
                     <button id="toggle-date-btn" title="Toggle Binary / Human-Readable Date">DATE</button>
                     <button id="toggle-hour-mode-btn" title="Toggle 12/24 Hour Format">12H</button>
-                    <button id="toggle-analog-btn" title="Show the time on an analog dial (numerals follow BIN/BCD/DEC)">ANA</button>
-                    <button id="toggle-mode-btn" title="Cycle Time Display: Binary / BCD / Decimal">BIN</button>
+                    <button id="toggle-analog-btn" title="Show the time on an analog dial (numerals follow BIN/BCD/DEC/XII)">ANA</button>
+                    <button id="toggle-mode-btn" title="Cycle Time Display: Binary / BCD / Decimal / Roman">BIN</button>
                 </div>
                 <div class="date-display">
                     <div><span class="date-label">Y:</span><span class="binary-date" id="year-binary">Loading..</span></div>
@@ -811,6 +829,9 @@
             this._landingTop = DEFAULT_LANDING_TOP;
             this._dockScale = DEFAULT_DOCK_SCALE;
             this._dockAt = null;          // scroll depth that triggers docking; null = auto
+            this._landingAlign = 'center'; // 'center' (below landing-top) | 'top' (at landing-top)
+            this._landingMatch = null;    // CSS selector whose width the landing clock matches
+            this._dockMargin = DEFAULT_DOCK_MARGIN;
             this._landingBase = null;     // base size to restore when it returns to landing
             this._docked = false;
             this._userPlaced = false;     // the reader has dragged or resized it themselves
@@ -1097,7 +1118,9 @@
             const attrX = parseFloat(this.getAttribute('x'));
             const attrY = parseFloat(this.getAttribute('y'));
 
-            const mode = saved?.displayMode ?? attrMode;
+            let mode = saved?.displayMode ?? attrMode;
+            let legacyAnalog = false;
+            if (mode === 'analog') { mode = 'time'; legacyAnalog = true; } // pre-1.1 dial-as-a-mode
             if (DISPLAY_MODES.includes(mode)) this._displayMode = mode;
             const hour = saved?.hourMode ?? attrHour;
             if (hour === '12' || hour === '24') this._hourMode = hour;
@@ -1131,7 +1154,7 @@
                 : (this.getAttribute('timezones') || '').split(',').map((s) => s.trim()).filter(Boolean);
             this._timezones = zones.filter(isValidTimezone).slice(0, MAX_TIMEZONES);
 
-            const analog = saved?.analog ?? (this.hasAttribute('analog') ? this.getAttribute('analog') !== 'false' : undefined);
+            const analog = saved?.analog ?? (this.hasAttribute('analog') ? this.getAttribute('analog') !== 'false' : (legacyAnalog || undefined));
             if (typeof analog === 'boolean') this._analog = analog;
             const soundUrl = (this.getAttribute('sound') || '').trim();
             if (soundUrl) this._soundUrl = soundUrl;
@@ -1155,6 +1178,12 @@
             }
             const dockAt = parseFloat(this.getAttribute('dock-at'));
             if (Number.isFinite(dockAt) && dockAt >= 0) this._dockAt = dockAt;
+            const align = (this.getAttribute('landing-align') || '').trim().toLowerCase();
+            if (align === 'top' || align === 'center') this._landingAlign = align;
+            const match = (this.getAttribute('landing-match') || '').trim();
+            if (match) this._landingMatch = match;
+            const dockMargin = parseFloat(this.getAttribute('dock-margin'));
+            if (Number.isFinite(dockMargin) && dockMargin >= 0) this._dockMargin = dockMargin;
             if (this._dockSide && !this._userPlaced) {
                 this._landingBase = this._base;
                 this._pendingPos = null;   // landing placement owns the position
@@ -1273,21 +1302,55 @@
             return Math.max(120, window.innerHeight * 0.35);
         }
 
-        /** Centred in the space below the heading allowance. */
+        /** The element a `landing-match` selector names, if it is laid out. */
+        _matchTarget() {
+            if (!this._landingMatch) return null;
+            let els;
+            try { els = document.querySelectorAll(this._landingMatch); } catch (e) { return null; }
+            for (const el of els) {
+                const r = el.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0) return r;
+            }
+            return null;
+        }
+
+        /**
+         * Size the landing clock to the matched element's width (the widget scales
+         * linearly with its base size). Returns true when the base changed.
+         */
+        _matchLanding() {
+            const r = this._matchTarget();
+            if (!r) return false;
+            const w = this.getBoundingClientRect().width;
+            if (!w) return false;
+            const base = Math.min(MAX_BASE, Math.max(MIN_BASE, this._base * (r.width / w)));
+            if (Math.abs(base - this._base) < 0.05) return false;
+            this._base = base;
+            this._landingBase = base;
+            this._applyBase();
+            return true;
+        }
+
+        /**
+         * Centred horizontally; vertically either centred in the space below the
+         * heading allowance (default) or pinned at `landing-top` (`landing-align="top"`).
+         * With `landing-match`, it centres over that element instead.
+         */
         _landingPos(rect) {
             const top = Math.min(this._landingTop, Math.max(0, window.innerHeight - rect.height));
-            return {
-                x: (window.innerWidth - rect.width) / 2,
-                y: top + Math.max(0, (window.innerHeight - top - rect.height) / 2)
-            };
+            const m = this._matchTarget();
+            const x = m ? m.left + (m.width - rect.width) / 2 : (window.innerWidth - rect.width) / 2;
+            if (this._landingAlign === 'top') return { x, y: top };
+            return { x, y: top + Math.max(0, (window.innerHeight - top - rect.height) / 2) };
         }
 
         /** Tucked against the docked edge, clear of the article. */
         _dockPos(width, height) {
-            const m = DEFAULT_DOCK_MARGIN;
+            const m = this._dockMargin;
+            const y = this._landingAlign === 'top' ? m : Math.min(m + this._landingTop / 2, Math.max(m, window.innerHeight - height - m));
             return {
                 x: this._dockSide === 'left' ? m : Math.max(m, window.innerWidth - width - m),
-                y: Math.min(m + this._landingTop / 2, Math.max(m, window.innerHeight - height - m))
+                y: Math.max(0, Math.min(y, window.innerHeight - height))
             };
         }
 
@@ -1310,7 +1373,14 @@
             if (this._docked === docked || !this._dockActive) return;
             this._docked = docked;
             const rect = this.getBoundingClientRect();
-            const targetBase = docked ? this._dockScale : (this._landingBase ?? this._base);
+            let targetBase = docked ? this._dockScale : (this._landingBase ?? this._base);
+            if (!docked) {
+                const m = this._matchTarget();
+                if (m && rect.width && this._base) {
+                    targetBase = Math.min(MAX_BASE, Math.max(MIN_BASE, (rect.width / this._base) ? m.width / (rect.width / this._base) : targetBase));
+                    this._landingBase = targetBase;
+                }
+            }
             // The box is mid-transition, so scale the current measurement rather
             // than waiting a frame — that way position and size move together.
             const k = this._base ? targetBase / this._base : 1;
@@ -1345,6 +1415,9 @@
                 this._applyBase();
                 rect = this.getBoundingClientRect();
             }
+            if (!target && this._dockActive && !this._docked && this._matchLanding()) {
+                rect = this.getBoundingClientRect();
+            }
             const pos = target
                 || (this._dockActive
                     ? (this._docked ? this._dockPos(rect.width, rect.height) : this._landingPos(rect))
@@ -1377,6 +1450,7 @@
 
         _onWindowResize() {
             if (this._dockActive) {
+                if (!this._docked) this._matchLanding();
                 const rect = this.getBoundingClientRect();
                 this._pos = this._clampPos(
                     this._docked ? this._dockPos(rect.width, rect.height) : this._landingPos(rect), rect);
@@ -1498,6 +1572,7 @@
         // --- Mode toggles ---
 
         _setDisplayMode(mode) {
+            if (mode === 'analog') { this._setAnalog(true); mode = 'time'; } // legacy alias
             if (!DISPLAY_MODES.includes(mode) || mode === this._displayMode) return;
             this._displayMode = mode;
             this._updateBcdButtonAppearance();
@@ -1901,8 +1976,8 @@
             this.classList.toggle('analog', this._analog);
             this._toggleAnalogBtn.classList.toggle('active', this._analog);
             this._toggleAnalogBtn.title = this._analog
-                ? 'Analog dial — click for the binary rows'
-                : 'Show the time on an analog dial (numerals follow BIN/BCD/DEC)';
+                ? 'Analog dial — click for the rows'
+                : 'Show the time on an analog dial (numerals follow BIN/BCD/DEC/XII)';
         }
 
         /** 60 ticks and 12 numerals, built once; the numerals' text follows the display mode. */
@@ -1932,13 +2007,15 @@
             }
         }
 
-        /** Numerals are 4-bit binary in BIN/BCD, decimal in DEC. */
+        /** Numerals follow the display mode: 4-bit binary in BIN/BCD, decimal in DEC, Roman (IIII) in XII. */
         _updateNumerals() {
             if (!this._numeralEls) return;
-            const dec = this._displayMode === 'time';
+            const mode = this._displayMode;
             this._numeralEls.forEach((el, i) => {
                 const n = i + 1;
-                el.textContent = dec ? String(n) : n.toString(2).padStart(4, '0');
+                el.textContent = mode === 'roman' ? ROMAN_HOURS[n % 12]
+                    : mode === 'time' ? String(n)
+                    : n.toString(2).padStart(4, '0');
             });
         }
 
@@ -1955,6 +2032,7 @@
             let annot;
             if (this._hourMode === '12') annot = h24 < 12 ? 'AM' : 'PM';
             else if (this._displayMode === 'time') annot = String(h24).padStart(2, '0') + 'h';
+            else if (this._displayMode === 'roman') annot = toRoman(h24);
             else annot = h24.toString(2).padStart(TIME_STD_BITS, '0');
             if (this._dialAnnot.textContent !== annot) this._dialAnnot.textContent = annot;
             this._analogEl.setAttribute('aria-label',
@@ -2136,6 +2214,8 @@
                 let cells;
                 if (this._displayMode === 'bcd') {
                     cells = bitCells(`${decimalToBCD(hStr[0])} ${decimalToBCD(hStr[1])}:${decimalToBCD(mStr[0])} ${decimalToBCD(mStr[1])}`);
+                } else if (this._displayMode === 'roman') {
+                    cells = litCell(toRoman(hours) + ':' + toRoman(m));
                 } else if (this._displayMode === 'time') {
                     cells = litCell(hStr + ':' + mStr);
                 } else {
@@ -2214,10 +2294,12 @@
         _renderBlock(now) {
             if (this._blkPanel.hidden) return;
             const epoch = Math.floor(now.getTime() / 1000);
-            const asWord = (n) => (this._displayMode === 'time') ? litCell(String(n)) : bitCells(groupBits(n, EPOCH_BITS));
+            // Block heights and epochs are far beyond MMMCMXCIX: XII mode reads them in decimal.
+            const plain = this._displayMode === 'time' || this._displayMode === 'roman';
+            const asWord = (n) => plain ? litCell(String(n)) : bitCells(groupBits(n, EPOCH_BITS));
             // U: is a signed 32-bit Unix time — the Year 2038 word itself.
             const y2038 = y2038Remaining(epoch);
-            renderCells(this._blkEpochEl, (this._displayMode === 'time'
+            renderCells(this._blkEpochEl, (plain
                 ? litCell(String(epoch))
                 : epochCells(epoch)).concat(auxCell(' ' + y2038.label)));
             if (!this._block) {
@@ -2247,6 +2329,8 @@
             if (this._displayMode === 'bcd') {
                 cells = bitCells([hStr, mStr, sStr]
                     .map((d) => decimalToBCD(d[0]) + ' ' + decimalToBCD(d[1])).join(':'));
+            } else if (this._displayMode === 'roman') {
+                cells = litCell(`${toRoman(hours)}:${toRoman(m)}:${toRoman(s)}`);
             } else if (this._displayMode === 'time') {
                 cells = litCell(`${hStr}:${mStr}:${sStr}`);
             } else {
@@ -2358,10 +2442,14 @@
                 const minutesStr = String(now.getMinutes()).padStart(2, '0');
                 const secondsStr = String(now.getSeconds()).padStart(2, '0');
 
-                // 3. Update Time Display (Based on displayMode Binary/BCD/Decimal).
+                // 3. Update Time Display (Based on displayMode Binary/BCD/Decimal/Roman).
                 // In 12h mode every encoding carries a dim AM/PM annotation.
                 const meridiem = (this._hourMode === '12') ? (rawHours24 < 12 ? ' AM' : ' PM') : '';
-                if (this._displayMode === 'bcd') {
+                if (this._displayMode === 'roman') {
+                    renderCells(this._hoursEl, litCell(toRoman(displayHours)).concat(auxCell(meridiem)));
+                    renderCells(this._minutesEl, litCell(toRoman(now.getMinutes())));
+                    renderCells(this._secondsEl, litCell(toRoman(now.getSeconds())));
+                } else if (this._displayMode === 'bcd') {
                     renderCells(this._hoursEl,
                         bitCells(decimalToBCD(hoursStr[0]) + ' ' + decimalToBCD(hoursStr[1])).concat(auxCell(meridiem)));
                     renderCells(this._minutesEl, bitCells(decimalToBCD(minutesStr[0]) + ' ' + decimalToBCD(minutesStr[1])));

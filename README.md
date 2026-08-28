@@ -4,12 +4,15 @@
 
 Two custom elements, no build step, no dependencies, no framework. Drop a script tag into any page and the widgets float above it, remembering where the reader put them.
 
+**Live demo: [binaryclock.pythai.net](https://binaryclock.pythai.net/)** — the clock and the converter running exactly as this repository ships them ([FAQ](https://binaryclock.pythai.net/faq.html)).
+**In an article: [Professor Codephreak Does It Again](https://rage.pythai.net/professor-codephreak-binary-clock-binarytotext/)** on rage.pythai.net — both tools explained and embedded live in a WordPress post.
+
 ```html
 <script src="binary-clock.js"></script>
 <binary-clock></binary-clock>
 ```
 
-<sub>Reads the time as 8-bit bytes, BCD nibbles, or plain decimal · analog dial with binary numerals · 12/24 hour · alarm (tone or your own audio file), countdown, stopwatch · world clock · Ethereum blocktime · light and dark</sub>
+<sub>Reads the time as 8-bit bytes, BCD nibbles, plain decimal, or Roman numerals · analog dial whose numerals follow (binary, decimal, or XII) · 12/24 hour · alarm (tone or your own audio file), countdown, stopwatch · world clock · Ethereum blocktime · light and dark</sub>
 
 ---
 
@@ -83,11 +86,11 @@ Essentials:
 | Shift-drag or right-drag | **Rotate** (same limits) |
 | Top-left corner grip (dotted) | **Rotate** — touch-friendly |
 | Bottom-right corner grip (solid) | **Resize** — proportional scaling of the whole widget |
-| `BIN`/`BCD`/`DEC` button | Cycle the time display: Standard Binary → BCD → Decimal (readable digital time) |
+| `BIN`/`BCD`/`DEC`/`XII` button | Cycle the numeral system: Standard Binary → BCD → Decimal → Roman numerals (`XXII:XXXVII:X`; zero shows as `N`, the medieval *nulla* — Rome had no sign for it). It governs the time rows, the world-clock and blocktime rows (block heights and epochs stay decimal in XII: they are beyond `MMMCMXCIX`), and the dial's numerals |
 | `12H`/`24H` button | Toggle 12/24 hour format in every display mode (label shows the format it switches to) |
 | `DATE` button | Toggle the date row between binary (default) and human-readable (`Y: 2026 M: JUL D: 13`) |
 | `LHT`/`DRK` button | Toggle dark/light theme (label shows the theme it switches to) |
-| `ANA` button | Toggle the **analog dial** in place of the H/M/S rows — 60 ticks, three hands, numerals in 4-bit binary (`0001` … `1100`) or decimal in `DEC` mode, with a dim AM/PM (12h) or hour-byte (24h) annotation so nothing a 12-hour dial loses goes missing |
+| `ANA` button | Toggle the **analog dial** in place of the H/M/S rows — 60 ticks, three hands, and numerals that follow the display mode: 4-bit binary (`0001` … `1100`) in BIN/BCD, decimal in DEC, Roman (`XII I II III IIII …`, the horological `IIII`) in XII — with a dim annotation under the pivot for what a 12-hour dial loses: AM/PM in 12h mode, the hour as a byte / `22h` / `XXII` in 24h mode |
 | `ALM` button | Show/hide the alarm/countdown/stopwatch panel (glows while an alarm is armed, a countdown is running, or the clock is ringing) |
 | `TZ` button | Show/hide the world clock — rows of selectable timezones with live times |
 | `BLK` button | Show/hide blocktime — Ethereum head block height, its timestamp as clock time, and the live Unix epoch |
@@ -178,6 +181,18 @@ the reader scrolls into the article, so the text is never covered.
 
 Sizing tip: the widget is about `13.9 × scale` px wide, so to match a 512px logo
 use `scale="37"`.
+
+To **sit on the site logo** — sized to it, centred over it, a fixed gap from the
+top — name the logo and pin the alignment instead of guessing a scale:
+
+```html
+<binary-clock storage-key="post" dock="right" landing-align="top" landing-top="12"
+              landing-match=".custom-logo" dock-margin="12" dock-at="40"></binary-clock>
+```
+
+The clock measures the logo on arrival (and again on resize and on every return
+from the dock), so it tracks a responsive header; `dock-at="40"` sends it to the
+small view as soon as the reader scrolls down at all.
 
 ## The Year 2038 problem, on the face of the clock
 
@@ -298,7 +313,7 @@ All attributes are optional and act as **first-run defaults**; saved state wins 
 | Attribute | Values | Description |
 | :--- | :--- | :--- |
 | `storage-key` | any string | localStorage namespace (`binary-clock:v1:<key>`). Set explicit keys when using multiple instances. |
-| `display-mode` | `binary` \| `bcd` \| `time` | Initial time display (default `binary`; `time` = decimal digital readout) |
+| `display-mode` | `binary` \| `bcd` \| `time` \| `roman` | Initial numeral system (default `binary`; `time` = decimal digital readout; `roman` = Roman numerals, `N` for zero). `analog` is accepted as a legacy alias for `time` plus `analog` |
 | `hour-mode` | `24` \| `12` | Initial hour format (default `24`) |
 | `date-mode` | `binary` \| `human` | Initial date format (default `binary`) |
 | `theme` | `dark` \| `light` | Initial theme (default `dark`: green-on-black; `light`: deep green on a pale face) |
@@ -314,6 +329,9 @@ All attributes are optional and act as **first-run defaults**; saved state wins 
 | `landing-top` | px number | Space reserved above the clock for a page heading (default 96); the landing position centres in the room below it |
 | `dock-scale` | px number | Base font size while docked (default 16) |
 | `dock-at` | px number | Scroll depth that triggers docking (default: 35% of viewport height, minimum 120px) |
+| `landing-align` | `center` \| `top` | Where the landing clock sits vertically: centred below `landing-top` (default) or pinned **at** `landing-top` |
+| `landing-match` | CSS selector | Size the landing clock to that element's width and centre over it (e.g. a site logo: `landing-match=".custom-logo"`) |
+| `dock-margin` | px number | Gap from the docked edge, and from the top when `landing-align="top"` (default 24) |
 
 ```html
 <binary-clock storage-key="desk" display-mode="bcd" hour-mode="12" x="40" y="40" scale="20"></binary-clock>
@@ -435,7 +453,7 @@ The `DATE` button toggles a human-readable format instead — `Y: 2026  M: JUL  
     * **Bit cells:** every bit renders as its own cell at full brightness — the `1`s additionally carry a glow, and bit flips cross-fade; dim the `0`s via `--binary-clock-zero-color` if you prefer an LED-lamp look<br />
     * **Meridiem:** in 12-hour mode the hours row (and every world-clock row) carries a small dim AM/PM annotation in *all* encodings, so no information is lost outside decimal mode<br />
     * **Minute strip:** a thin glowing strip below the time rows sweeps continuously toward the next minute (1s linear fill between updates, snapping back at the rollover); the current second is exposed via `aria-valuenow`<br />
-    * The mode button cycles `BIN` → `BCD` → `DEC`, glowing bright whenever a non-default mode is active<br />
+    * The mode button cycles `BIN` → `BCD` → `DEC` → `XII`, glowing bright whenever a non-default mode is active<br />
 --> **Updates:** a self-aligning timer fires just after every second boundary, so no seconds are skipped and there is no drift. The display refreshes immediately when a hidden tab becomes visible again.
 
 ### 3D Interaction

@@ -82,7 +82,10 @@ S: 00001010  =   8 + 2      =  10   &rarr; 22:37:10</code></pre>
         </table>
 
         <h2>What is DEC?</h2>
-        <p>A plain decimal digital readout &mdash; ordinary <code>22:37:10</code>. The <code>BIN</code> button cycles BIN &rarr; BCD &rarr; DEC; hovering it explains the mode you are looking at.</p>
+        <p>A plain decimal digital readout &mdash; ordinary <code>22:37:10</code>. The <code>BIN</code> button cycles BIN &rarr; BCD &rarr; DEC &rarr; XII; hovering it explains the mode you are looking at.</p>
+
+        <h2>What is XII?</h2>
+        <p>Roman numerals &mdash; <code>XXII:XXXVII:X</code> for 22:37:10 &mdash; the same instant in a numeral system with no place value and no zero. Rome never wrote a zero; when a row reaches one (the top of the minute, the top of the hour) it shows <code>N</code>, the medieval <em>nulla</em>. The world-clock rows follow; blocktime stays decimal, because a block height is far beyond <code>MMMCMXCIX</code>. On the dial, XII rings the numerals <code>XII I II III IIII V &hellip;</code> with the horological <code>IIII</code>.</p>
 
         <h2>How do I switch 12-hour / 24-hour?</h2>
         <p>The <code>12H</code>/<code>24H</code> button toggles the hour format in <strong>every</strong> display mode &mdash; 24h binary, 12h binary, BCD, and decimal. It is labeled with the format it switches to. In 12-hour mode the hours row (and each world-clock row) carries a small dim AM/PM mark, so no information is lost in the binary views.</p>
@@ -99,7 +102,7 @@ S: 00001010  =   8 + 2      =  10   &rarr; 22:37:10</code></pre>
 
         <h2>What do the panel buttons do?</h2>
         <ul>
-            <li><code>ANA</code> &mdash; an analog dial in place of the time rows: three hands, sixty ticks, and numerals written in 4-bit binary (<code>0001</code> &hellip; <code>1100</code>) &mdash; or decimal in <code>DEC</code> mode. A dim mark under the pivot carries what a 12-hour dial loses: <code>AM</code>/<code>PM</code> in 12-hour mode, the hour as a byte in 24-hour mode.</li>
+            <li><code>ANA</code> &mdash; an analog dial in place of the time rows: three hands, sixty ticks, and numerals that follow the mode button &mdash; 4-bit binary (<code>0001</code> &hellip; <code>1100</code>) in BIN/BCD, decimal in DEC, Roman in XII. A dim mark under the pivot carries what a 12-hour dial loses: <code>AM</code>/<code>PM</code> in 12-hour mode; in 24-hour mode the hour as a byte, <code>22h</code>, or <code>XXII</code>.</li>
             <li><code>ALM</code> &mdash; alarm (pick a time, <code>ARM</code>), countdown (<code>MM:SS</code>, <code>HH:MM:SS</code>, or bare minutes), and a stopwatch with laps. The face pulses and the alarm sound plays when something fires; tap anywhere to silence. The <code>S:</code> row chooses the sound: <code>TONE</code> is the built-in terminal beep; <code>FILE</code> opens your file dialog for any audio file the browser can play &mdash; <code>.ogg</code>, <code>.wav</code>, <code>.mp3</code>, <code>.mp4</code>/<code>.m4a</code>, <code>.aac</code>, <code>.flac</code>, <code>.webm</code> &mdash; which is then kept in your browser (IndexedDB) and remembered across reloads; <code>TEST</code> plays it for a moment. If a file cannot play, the tone rings instead.</li>
             <li><code>TZ</code> &mdash; world clock: add up to 10 timezones, each rendered in the active display mode and hour format.</li>
             <li><code>BLK</code> &mdash; blocktime: the Ethereum head block height (<code>B:</code>), that block&rsquo;s timestamp as clock time with its age (<code>T:</code>), and the live Unix epoch as a ticking 32-bit word (<code>U:</code>).</li>
@@ -116,7 +119,7 @@ S: 00001010  =   8 + 2      =  10   &rarr; 22:37:10</code></pre>
               alarm="07:30" sound="/alarm.mp3" timezones="UTC,Asia/Tokyo"&gt;&lt;/binary-clock&gt;</code></pre>
         <ul>
             <li><code>storage-key</code> namespaces persistence &mdash; give each instance its own key.</li>
-            <li><code>display-mode</code> (<code>binary</code>|<code>bcd</code>|<code>time</code>), <code>hour-mode</code> (<code>24</code>|<code>12</code>), <code>date-mode</code>, <code>theme</code>.</li>
+            <li><code>display-mode</code> (<code>binary</code>|<code>bcd</code>|<code>time</code>|<code>roman</code>), <code>hour-mode</code> (<code>24</code>|<code>12</code>), <code>date-mode</code>, <code>theme</code>.</li>
             <li><code>scale</code> is the base font size in px (12&ndash;64); everything inside is em-based, and the widget is about <code>13.9 &times; scale</code> px wide &mdash; so <code>scale="37"</code> matches a 512px logo.</li>
             <li><code>dock="right"</code> (or <code>left</code>) turns on <strong>landing mode</strong>, with <code>landing-top</code> reserving room for a heading and <code>dock-scale</code> setting the docked size.</li>
             <li><code>analog</code> starts on the dial; <code>sound</code> is the URL of an audio file the alarm rings with (readers can still pick their own with <code>FILE</code>).</li>
@@ -190,10 +193,19 @@ clock.addEventListener('binary-clock-alarm', e =&gt; console.log(e.detail));</co
 Text: Hello</code></pre>
         <p>The clock shows you time as bytes; binarytotext shows you everything else as bytes.</p>
 
+        <h2>Where is the source?</h2>
+        <p>All of it, in one repository: <a href="https://github.com/Professor-Codephreak/BinaryClock">github.com/Professor-Codephreak/BinaryClock</a> &mdash; <code>binary-clock.js</code> (the clock), <code>binary-converter.js</code> (the converter widget), and the two pages you are looking at. No build step and no dependencies: the file the repository holds is the file this page runs. Read it, fork it, or drop it into your own project.</p>
+        <ul>
+            <li><a href="https://github.com/Professor-Codephreak/BinaryClock">BinaryClock</a> &mdash; source, README, <a href="https://github.com/Professor-Codephreak/BinaryClock/blob/main/TECHNICAL.md">TECHNICAL.md</a>, <a href="https://github.com/Professor-Codephreak/BinaryClock/blob/main/WORDPRESS.md">WORDPRESS.md</a></li>
+            <li><a href="https://github.com/Professor-Codephreak/binarytotext">binarytotext</a> &mdash; the companion converter (terminal UI + Python CLIs)</li>
+            <li><a href="https://binaryclock.pythai.net/">binaryclock.pythai.net</a> &mdash; this live display version</li>
+            <li><a href="https://rage.pythai.net/professor-codephreak-binary-clock-binarytotext/">The article on rage.pythai.net</a> &mdash; both tools explained and embedded live in a WordPress post</li>
+        </ul>
+
         <h2>Does it call home?</h2>
         <p>Two network touches only: the VT323 font from Google Fonts (optional &mdash; it falls back to monospace), and, <em>only while the BLK panel is open</em>, a public Ethereum JSON-RPC endpoint polled every 12 seconds for the head block (plus, if the page author set a <code>sound</code> URL, that file when the alarm rings). Nothing else leaves the page; all state lives in your browser &mdash; localStorage for settings, IndexedDB for an alarm sound you picked. A file you <code>OPEN</code> in the converter is read in the page and never uploaded.</p>
 
-        <p class="topnav" style="margin-top:2.5rem"><a href="index.html">&larr; back to the clock</a> &nbsp;&middot;&nbsp; <a href="https://github.com/Professor-Codephreak/binarytotext">binarytotext &rarr;</a></p>
+        <p class="topnav" style="margin-top:2.5rem"><a href="index.html">&larr; back to the clock</a> &nbsp;&middot;&nbsp; <a href="https://github.com/Professor-Codephreak/BinaryClock">source on GitHub &rarr;</a> &nbsp;&middot;&nbsp; <a href="https://github.com/Professor-Codephreak/binarytotext">binarytotext &rarr;</a></p>
         <p class="dim">binaryclock &copy; 2025 Gregory L. Magnusson &mdash; BANKON License</p>
     </main>
 

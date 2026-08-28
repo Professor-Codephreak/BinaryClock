@@ -308,10 +308,16 @@ viewBox: 60 ticks and 12 numerals built once in the constructor, three hands
 rotated with `transform="rotate(deg 50 50)"` from the same per-second tick that
 drives the rows. The minute and hour hands creep (`m·6 + s·0.1`, `h·30 + m·0.5`)
 like a movement; the second hand steps. Numerals follow the display mode —
-4-bit binary (`0001` … `1100`) in BIN/BCD, decimal in DEC — so the dial teaches
-the same table the rows do. A 12-hour dial loses AM/PM, so a dim annotation under
-the pivot gives it back: `AM`/`PM` in 12-hour mode, the hour as an 8-bit byte in
-24-hour mode (`22h` in DEC). Everything is `currentColor`-driven through the
+4-bit binary (`0001` … `1100`) in BIN/BCD, decimal in DEC, Roman in XII (with
+the horological `IIII`) — so the dial teaches the same table the rows do. A
+12-hour dial loses AM/PM, so a dim annotation under the pivot gives it back:
+`AM`/`PM` in 12-hour mode; in 24-hour mode the hour as an 8-bit byte, `22h`, or
+`XXII`. The dial is a toggle (`analog`), orthogonal to the numeral system; the
+1.0-era `display-mode="analog"` is mapped to `time` + `analog` on load.
+
+XII itself is a numeral system for the rows — `XXII:XXXVII:X` — with `N`
+(medieval *nulla*) where Rome had no zero. World-clock rows follow; blocktime
+stays decimal since a block height exceeds `MMMCMXCIX`. Everything is `currentColor`-driven through the
 same custom properties, so the dial themes with the face; the second hand
 borrows the amber sign-bit colour.
 
