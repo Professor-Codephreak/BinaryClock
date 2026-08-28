@@ -3,7 +3,10 @@
 // Drop this script into any page and add <binary-clock></binary-clock>.
 // Drag to move, Shift-drag / right-drag (or top-left grip) to rotate in 3D,
 // bottom-right grip to resize. Position, scale, rotation, and display modes
-// persist in localStorage per storage-key.
+// persist in localStorage per storage-key. ANA swaps the binary rows for an
+// analog dial; the alarm rings with a built-in tone, a `sound` URL, or an
+// audio file the reader picks (kept in IndexedDB).
+// Version: 1.1.0
 // License: BANKON
 'use strict';
 
@@ -30,6 +33,25 @@
     const ALARM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
     const MAX_TIMEZONES = 10;
     const RING_LIMIT_MS = 60000; // auto-dismiss a ringing alarm after a minute
+
+    // --- Alarm sound ---
+    // 'tone' is the built-in Web Audio double beep; 'file' is an audio file the
+    // reader picked (persisted in IndexedDB per storage-key); 'url' is the
+    // `sound` attribute. Anything the browser's <audio> decodes works —
+    // .ogg .wav .mp3 .mp4/.m4a .aac .flac .webm — no transcoding step needed.
+    const SOUNDS = ['tone', 'file', 'url'];
+    const SOUND_ACCEPT = '.ogg,.oga,.opus,.wav,.mp3,.mp4,.m4a,.aac,.flac,.webm,audio/*,video/mp4';
+    const SOUND_EXT_RE = /\.(ogg|oga|opus|wav|mp3|mp4|m4a|aac|flac|webm)$/i;
+    const SOUND_MAX_BYTES = 20 << 20; // 20 MiB cap on a picked file
+    const SOUND_TEST_MS = 3000;       // how long TEST plays
+    const SOUND_LABEL_MAX = 16;       // characters of a file name shown in the S: dropdown
+    const FEEDBACK_MS = 900;          // button label flash (OK / ERR)
+    const IDB_NAME = 'binary-clock';
+    const IDB_STORE = 'sounds';
+
+    // --- Analog dial ---
+    const DIAL_R = 46;                // dial radius in a 100×100 viewBox
+    const DIAL_NUMERAL_R = 33;        // numerals sit on this ring
     const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
     // --- Blocktime (BLK panel) ---
@@ -66,6 +88,7 @@
     const INITIAL_ROTATION = { x: 0, y: 0 };   // full frontal view
     const LEGACY_ROTATION = { x: -15, y: 30 }; // old default tilt; migrated to frontal on load
     const ROTATE_SENSITIVITY = 0.4;
+    const VERSION = '1.1.0';
     const STORAGE_PREFIX = 'binary-clock:v1:';
     const FONT_LINK_ID = 'binary-clock-font-vt323';
 
@@ -238,6 +261,40 @@
             letter-spacing: 0.116em;
         }
 
+        /* Analog dial: replaces the H/M/S rows and the seconds bar while ANA is on. */
+        .analog { display: none; margin-top: 0.694em; width: 100%; }
+        :host(.analog) .analog { display: block; }
+        :host(.analog) .binary-clock { display: none; }
+        .analog svg {
+            display: block;
+            width: 72%;
+            height: auto;
+            margin: 0 auto;
+            overflow: visible;
+        }
+        .dial { fill: none; stroke: var(--_c); stroke-width: 1.2; filter: drop-shadow(0 0 1.2px var(--_glow)); }
+        .tick { stroke: var(--_dim); stroke-width: 0.8; }
+        .tick.major { stroke: var(--_c); stroke-width: 1.6; }
+        .numeral {
+            fill: var(--_c);
+            font-family: inherit;
+            font-size: 7.2px;
+            text-anchor: middle;
+            dominant-baseline: central;
+            letter-spacing: 0.4px;
+            filter: drop-shadow(0 0 1px var(--_glow));
+        }
+        .annot { fill: var(--_dim); font-family: inherit; font-size: 6px; text-anchor: middle; letter-spacing: 0.4px; }
+        .hand { stroke: var(--_c); stroke-linecap: round; filter: drop-shadow(0 0 1.2px var(--_glow)); }
+        .hand.hour { stroke-width: 3.2; }
+        .hand.minute { stroke-width: 2.2; }
+        .hand.second {
+            stroke-width: 1;
+            stroke: var(--binary-clock-sign-color, #ffaa00);
+            filter: drop-shadow(0 0 1.2px var(--binary-clock-sign-color, #ffaa00));
+        }
+        .pivot { fill: var(--_c); }
+
         .seconds-bar {
             width: 100%;
             height: 0.14em;
@@ -310,7 +367,7 @@
         .tz-list { display: flex; flex-direction: column; gap: 0.25em; width: 100%; }
         .tz-list:empty { display: none; }
         .tz-row { display: flex; align-items: center; gap: 0.347em; width: 100%; }
-        .tz-row select {
+        .tz-row select, .alarm-row select {
             flex: 1;
             min-width: 0;
             background: transparent;
@@ -321,9 +378,11 @@
             font-size: 0.55em;
             padding: 0.15em 0.2em;
         }
-        .tz-row select:focus { outline: none; border-color: var(--_c); }
-        .tz-row select option { background-color: #001400; color: #00ff00; }
-        :host(.light) .tz-row select option { background-color: #f0fcf0; color: #007700; }
+        .alarm-row select { font-size: 0.65em; letter-spacing: 0.06em; }
+        .tz-row select:focus, .alarm-row select:focus { outline: none; border-color: var(--_c); }
+        .tz-row select option, .alarm-row select option { background-color: #001400; color: #00ff00; }
+        :host(.light) .tz-row select option, :host(.light) .alarm-row select option { background-color: #f0fcf0; color: #007700; }
+        .alarm-panel input[type="file"] { display: none; }
         .tz-time {
             font-size: 0.6em;
             letter-spacing: 0.06em;
@@ -394,6 +453,7 @@
                     <button id="toggle-theme-btn" title="Toggle Dark/Light Theme">LHT</button>
                     <button id="toggle-date-btn" title="Toggle Binary / Human-Readable Date">DATE</button>
                     <button id="toggle-hour-mode-btn" title="Toggle 12/24 Hour Format">12H</button>
+                    <button id="toggle-analog-btn" title="Show the time on an analog dial (numerals follow BIN/BCD/DEC)">ANA</button>
                     <button id="toggle-mode-btn" title="Cycle Time Display: Binary / BCD / Decimal">BIN</button>
                 </div>
                 <div class="date-display">
@@ -407,8 +467,22 @@
                     <div class="time-section seconds"><span class="label">S:</span><span class="binary-time" id="seconds-binary">...</span></div>
                     <div class="seconds-bar" id="seconds-bar" role="progressbar" aria-label="Progress to the next minute" aria-valuemin="0" aria-valuemax="59"><div class="seconds-fill" id="seconds-fill"></div></div>
                 </div>
+                <div class="analog" id="analog" role="img" aria-label="Analog clock">
+                    <svg viewBox="0 0 100 100" aria-hidden="true">
+                        <circle class="dial" cx="50" cy="50" r="46"></circle>
+                        <g id="dial-ticks"></g>
+                        <g id="dial-numerals"></g>
+                        <text class="annot" id="dial-annot" x="50" y="68"></text>
+                        <line class="hand hour" id="hand-hour" x1="50" y1="54" x2="50" y2="27"></line>
+                        <line class="hand minute" id="hand-minute" x1="50" y1="55" x2="50" y2="15"></line>
+                        <line class="hand second" id="hand-second" x1="50" y1="58" x2="50" y2="11"></line>
+                        <circle class="pivot" cx="50" cy="50" r="2"></circle>
+                    </svg>
+                </div>
                 <div class="alarm-panel" id="alarm-panel" hidden>
                     <div class="alarm-row"><span class="label">A:</span><input id="alarm-time" type="time" aria-label="Alarm time"><button id="alarm-arm-btn" title="Arm/Disarm Alarm">ARM</button></div>
+                    <div class="alarm-row"><span class="label" title="Alarm sound">S:</span><select id="alarm-sound" aria-label="Alarm sound"></select><button id="sound-file-btn" title="Choose an audio file as the alarm sound (.ogg .wav .mp3 .mp4 .m4a .aac .flac .webm)">FILE</button><button id="sound-test-btn" title="Play the selected sound for a moment">TEST</button></div>
+                    <input type="file" id="sound-file" accept="${SOUND_ACCEPT}" aria-hidden="true" tabindex="-1">
                     <div class="alarm-row"><span class="label">T:</span><input id="timer-input" type="text" inputmode="numeric" placeholder="MM:SS" aria-label="Countdown duration" title="Duration as MM:SS, HH:MM:SS, or minutes"><button id="timer-arm-btn" title="Start/Stop Countdown">ARM</button></div>
                     <div class="alarm-row"><span class="label">W:</span><input id="stopwatch-display" readonly value="0:00.0" aria-label="Stopwatch"><button id="stopwatch-go-btn" title="Start/Stop Stopwatch">GO</button><button id="stopwatch-lap-btn" title="Record Lap" disabled>LAP</button><button id="stopwatch-reset-btn" title="Reset Stopwatch">RST</button></div>
                     <div class="lap-list" id="lap-list" aria-label="Lap times" hidden></div>
@@ -570,8 +644,72 @@
         return n.toString(2).padStart(bits, '0').replace(/(.{8})(?=.)/g, '$1 ');
     }
 
+    // --- Alarm-sound storage (IndexedDB; a picked file is far too big for localStorage) ---
+
+    function openSoundDb() {
+        return new Promise((resolve, reject) => {
+            if (typeof indexedDB === 'undefined') { reject(new Error('IndexedDB unavailable')); return; }
+            let req;
+            try { req = indexedDB.open(IDB_NAME, 1); } catch (e) { reject(e); return; }
+            req.onupgradeneeded = () => { req.result.createObjectStore(IDB_STORE); };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+            req.onblocked = () => reject(new Error('IndexedDB blocked'));
+        });
+    }
+
+    function soundDbRequest(mode, run) {
+        return openSoundDb().then((db) => new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, mode);
+            const req = run(tx.objectStore(IDB_STORE));
+            tx.oncomplete = () => { db.close(); resolve(req ? req.result : undefined); };
+            tx.onerror = () => { db.close(); reject(tx.error); };
+            tx.onabort = () => { db.close(); reject(tx.error); };
+        }));
+    }
+
+    const soundStore = {
+        get: (key) => soundDbRequest('readonly', (os) => os.get(key)),
+        put: (key, value) => soundDbRequest('readwrite', (os) => os.put(value, key)),
+        remove: (key) => soundDbRequest('readwrite', (os) => os.delete(key))
+    };
+
+    /** A file name short enough for the S: dropdown, keeping the extension. */
+    function shortName(name) {
+        const n = String(name || '');
+        if (n.length <= SOUND_LABEL_MAX) return n;
+        const dot = n.lastIndexOf('.');
+        const ext = dot > 0 && n.length - dot <= 6 ? n.slice(dot) : '';
+        return n.slice(0, SOUND_LABEL_MAX - ext.length - 1) + '…' + ext;
+    }
+
+    /** Last path segment of a URL, for labelling the `sound` attribute. */
+    function urlBaseName(url) {
+        try {
+            const u = new URL(url, document.baseURI);
+            return decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || u.hostname);
+        } catch (e) {
+            return String(url).split('/').filter(Boolean).pop() || String(url);
+        }
+    }
+
+    /** Can this browser's <audio> play the file? '' from canPlayType is a firm no. */
+    function looksPlayable(file) {
+        const name = file.name || '';
+        const type = file.type || '';
+        const typeOk = /^audio\//.test(type) || type === 'video/mp4' || type === 'video/webm';
+        if (!typeOk && !SOUND_EXT_RE.test(name)) return false;
+        if (type) {
+            try {
+                if (document.createElement('audio').canPlayType(type) === '') return false;
+            } catch (e) { /* assume yes */ }
+        }
+        return true;
+    }
+
     class BinaryClockElement extends HTMLElement {
-        static get observedAttributes() { return ['display-mode', 'hour-mode', 'date-mode', 'theme', 'alarm', 'timezones']; }
+        static get version() { return VERSION; }
+        static get observedAttributes() { return ['display-mode', 'hour-mode', 'date-mode', 'theme', 'alarm', 'timezones', 'analog', 'sound']; }
 
         constructor() {
             super();
@@ -603,6 +741,18 @@
             this._alarmPanel = root.getElementById('alarm-panel');
             this._alarmInput = root.getElementById('alarm-time');
             this._alarmArmBtn = root.getElementById('alarm-arm-btn');
+            this._soundSelect = root.getElementById('alarm-sound');
+            this._soundFileBtn = root.getElementById('sound-file-btn');
+            this._soundTestBtn = root.getElementById('sound-test-btn');
+            this._soundFileIn = root.getElementById('sound-file');
+            this._toggleAnalogBtn = root.getElementById('toggle-analog-btn');
+            this._analogEl = root.getElementById('analog');
+            this._dialTicks = root.getElementById('dial-ticks');
+            this._dialNumerals = root.getElementById('dial-numerals');
+            this._dialAnnot = root.getElementById('dial-annot');
+            this._handHour = root.getElementById('hand-hour');
+            this._handMinute = root.getElementById('hand-minute');
+            this._handSecond = root.getElementById('hand-second');
             this._timerInput = root.getElementById('timer-input');
             this._timerArmBtn = root.getElementById('timer-arm-btn');
             this._swDisplay = root.getElementById('stopwatch-display');
@@ -628,6 +778,14 @@
             this._theme = 'dark';         // 'dark' or 'light'
             this._alarm = null;           // 'HH:MM' or null
             this._alarmArmed = false;
+            this._analog = false;         // ANA: analog dial instead of the binary rows
+            this._sound = 'tone';         // 'tone' | 'file' | 'url' — what the alarm plays
+            this._soundUrl = null;        // the `sound` attribute / property
+            this._soundFile = null;       // {name, type, blob} picked by the reader
+            this._soundName = null;       // saved file name, shown until IndexedDB hands back the blob
+            this._soundObjectUrl = null;  // blob: URL for the picked file, made on demand
+            this._audioEl = null;         // <audio> while a file/url sound plays
+            this._soundTestTimer = null;  // TEST auto-stop
             this._timerEnd = null;        // epoch ms when the countdown fires, or null
             this._timerDuration = null;   // last armed duration in seconds
             this._swElapsed = 0;          // accumulated stopwatch ms while stopped
@@ -686,6 +844,16 @@
                 if (this._alarmArmed) this._disarmAlarm();
                 else this._armAlarm(this._alarmInput.value);
             });
+            this._soundSelect.addEventListener('change', () => this._setSound(this._soundSelect.value));
+            this._soundFileBtn.addEventListener('click', () => this._soundFileIn.click());
+            this._soundFileIn.addEventListener('change', () => {
+                const file = this._soundFileIn.files && this._soundFileIn.files[0];
+                if (file) this.loadAlarmSound(file);
+                this._soundFileIn.value = '';
+            });
+            this._soundTestBtn.addEventListener('click', () => this.testAlarmSound());
+            this._toggleAnalogBtn.addEventListener('click', () => this._setAnalog(!this._analog));
+            this._buildDial();
             this._timerArmBtn.addEventListener('click', () => {
                 if (this._timerEnd !== null) this._stopTimer();
                 else this._startTimer(parseDuration(this._timerInput.value));
@@ -755,9 +923,13 @@
                 this._updateHourButtonText();
                 this._updateDateButtonAppearance();
                 this._applyTheme();
+                this._applyAnalog();
+                this._updateNumerals();
                 if (this._alarm) this._alarmInput.value = this._alarm;
                 if (this._timerDuration && this._timerEnd === null) this._timerInput.value = formatDuration(this._timerDuration);
                 this._updateAlarmUI();
+                this._renderSoundOptions();
+                this._loadStoredSound();
                 this._renderLaps();
                 this._renderTimezones();
                 this._updateClock();
@@ -811,6 +983,7 @@
             clearTimeout(this._timer);
             this._timer = null;
             this._dismissAlarm(); // silence audio/flash if removed while ringing
+            this._stopTest();
             clearInterval(this._swTimer); // stopwatch state survives; only the display refresh stops
             this._swTimer = null;
             this._stopBlockPolling();
@@ -835,6 +1008,8 @@
                 else this._armAlarm(newValue);
             }
             else if (name === 'timezones') this.timezones = newValue ?? '';
+            else if (name === 'analog') this._setAnalog(newValue !== null && newValue !== 'false');
+            else if (name === 'sound') this.soundUrl = newValue;
         }
 
         // --- Public API ---
@@ -855,6 +1030,32 @@
             else this._armAlarm(String(v));
         }
         get alarmArmed() { return this._alarmArmed; }
+
+        /** ANA: true while the analog dial replaces the binary rows. */
+        get analog() { return this._analog; }
+        set analog(v) { this._setAnalog(!!v && v !== 'false'); }
+
+        /** What the alarm plays: 'tone' (built-in beep), 'file' (picked file), or 'url' (the `sound` attribute). */
+        get alarmSound() { return this._sound; }
+        set alarmSound(v) { this._setSound(String(v)); }
+        /** Human label of the current alarm sound: 'TONE', the file name, or the URL's file name. */
+        get alarmSoundName() {
+            if (this._sound === 'file' && this._soundFile) return this._soundFile.name;
+            if (this._sound === 'url' && this._soundUrl) return urlBaseName(this._soundUrl);
+            return 'TONE';
+        }
+        /** URL of an audio file to ring with (mirrors the `sound` attribute); null clears it. */
+        get soundUrl() { return this._soundUrl; }
+        set soundUrl(v) {
+            const url = (v === null || v === undefined || v === '') ? null : String(v);
+            if (url === this._soundUrl) return;
+            this._soundUrl = url;
+            if (url) this._sound = 'url';
+            else if (this._sound === 'url') this._sound = 'tone';
+            this._renderSoundOptions();
+            this._save();
+            this._emitChange();
+        }
 
         /** Remaining countdown in whole seconds, or null when no timer is running. */
         get timerRemaining() {
@@ -930,6 +1131,14 @@
                 : (this.getAttribute('timezones') || '').split(',').map((s) => s.trim()).filter(Boolean);
             this._timezones = zones.filter(isValidTimezone).slice(0, MAX_TIMEZONES);
 
+            const analog = saved?.analog ?? (this.hasAttribute('analog') ? this.getAttribute('analog') !== 'false' : undefined);
+            if (typeof analog === 'boolean') this._analog = analog;
+            const soundUrl = (this.getAttribute('sound') || '').trim();
+            if (soundUrl) this._soundUrl = soundUrl;
+            const sound = saved?.sound ?? (this._soundUrl ? 'url' : 'tone');
+            if (SOUNDS.includes(sound)) this._sound = sound;
+            if (typeof saved?.soundName === 'string' && saved.soundName) this._soundName = saved.soundName;
+
             const base = saved?.base ?? attrScale;
             if (Number.isFinite(base)) this._base = Math.min(MAX_BASE, Math.max(MIN_BASE, base));
 
@@ -998,6 +1207,9 @@
                     swStart: this._swStart,
                     laps: this._laps,
                     timezones: this._timezones,
+                    analog: this._analog,
+                    sound: this._sound,
+                    soundName: this._soundFile ? this._soundFile.name : this._soundName,
                     placed: this._userPlaced
                 }));
             } catch (e) { /* storage full or unavailable */ }
@@ -1289,6 +1501,7 @@
             if (!DISPLAY_MODES.includes(mode) || mode === this._displayMode) return;
             this._displayMode = mode;
             this._updateBcdButtonAppearance();
+            this._updateNumerals();
             this._updateClock();
             this._save();
             this._emitChange();
@@ -1403,14 +1616,14 @@
             this._ringing = true;
             this.classList.add('ringing');
             this._updateAlarmUI();
-            this._startBeeps();
+            this._startSound();
             clearTimeout(this._ringTimeout);
             this._ringTimeout = setTimeout(() => this._dismissAlarm(), RING_LIMIT_MS);
             this._save();
             this.dispatchEvent(new CustomEvent('binary-clock-alarm', {
                 bubbles: true,
                 composed: true,
-                detail: { kind, alarm: this._alarm, timerDuration: this._timerDuration }
+                detail: { kind, alarm: this._alarm, timerDuration: this._timerDuration, sound: this._sound, soundName: this.alarmSoundName }
             }));
         }
 
@@ -1423,7 +1636,7 @@
             this.classList.remove('ringing');
             clearTimeout(this._ringTimeout);
             this._ringTimeout = null;
-            this._stopBeeps();
+            this._stopSound();
             this._updateAlarmUI();
             this._save();
         }
@@ -1458,6 +1671,294 @@
         _stopBeeps() {
             clearInterval(this._beepTimer);
             this._beepTimer = null;
+        }
+
+        // --- Alarm sound (file / URL / built-in tone) ---
+
+        /**
+         * Use an audio File/Blob as the alarm sound. Kept in IndexedDB under the
+         * storage-key so it survives reloads (unless no-persist). Resolves true
+         * when accepted; a file the browser cannot play, or over 20 MiB, is refused
+         * and the FILE button flashes ERR with the reason in its tooltip.
+         */
+        async loadAlarmSound(file, name) {
+            const fileName = name || (file && file.name) || 'sound';
+            const reject = (why) => {
+                this._soundFileBtn.title = why;
+                this._flash(this._soundFileBtn, 'ERR');
+                return false;
+            };
+            if (!file || typeof file.size !== 'number') return reject('Not a file.');
+            if (file.size > SOUND_MAX_BYTES) {
+                return reject(`'${fileName}' is ${Math.round(file.size / 1048576)} MB; the limit is ${SOUND_MAX_BYTES >> 20} MB.`);
+            }
+            if (!looksPlayable({ name: fileName, type: file.type })) {
+                return reject(`This browser cannot play '${fileName}' (${file.type || 'unknown type'}). Use .ogg, .wav, .mp3, .mp4/.m4a, .aac, .flac, or .webm.`);
+            }
+            this._stopTest();
+            this._releaseObjectUrl();
+            this._soundFile = { name: fileName, type: file.type || '', blob: file };
+            this._soundName = fileName;
+            this._sound = 'file';
+            this._renderSoundOptions();
+            this._soundFileBtn.title = `Alarm sound: ${fileName}. Choose another audio file.`;
+            this._flash(this._soundFileBtn, 'OK');
+            this._save();
+            this._emitChange();
+            if (!this.hasAttribute('no-persist')) {
+                try {
+                    await soundStore.put(this._storageKey, { name: fileName, type: file.type || '', blob: file });
+                } catch (e) { /* no IndexedDB: the sound lasts for this page load only */ }
+            }
+            return true;
+        }
+
+        /** Forget a picked file; the alarm falls back to the tone (or the URL). */
+        async clearAlarmSound() {
+            this._stopTest();
+            this._releaseObjectUrl();
+            this._soundFile = null;
+            this._soundName = null;
+            if (this._sound === 'file') this._sound = this._soundUrl ? 'url' : 'tone';
+            this._renderSoundOptions();
+            this._save();
+            this._emitChange();
+            try { await soundStore.remove(this._storageKey); } catch (e) { /* ignore */ }
+        }
+
+        /**
+         * Play the selected sound for a few seconds (TEST). Also the reader's
+         * gesture that unlocks audio, so a later unattended alarm is allowed to
+         * sound. Resolves true if the chosen source played; on failure the tone
+         * plays instead and the button flashes ERR.
+         */
+        async testAlarmSound() {
+            if (this._ringing) return false;
+            if (this._soundTestTimer) { this._stopTest(); return false; }
+            this._soundTestBtn.classList.add('active');
+            this._soundTestBtn.textContent = 'STOP';
+            this._soundTestTimer = setTimeout(() => this._stopTest(), SOUND_TEST_MS);
+            const ok = await this._startSound(false);
+            if (!ok && this._soundTestTimer) {
+                this._soundTestBtn.title = `'${this.alarmSoundName}' could not play here — the tone rings instead.`;
+            }
+            return ok;
+        }
+
+        _stopTest() {
+            clearTimeout(this._soundTestTimer);
+            this._soundTestTimer = null;
+            if (!this._ringing) this._stopSound();
+            this._soundTestBtn.classList.remove('active');
+            this._soundTestBtn.textContent = 'TEST';
+        }
+
+        _setSound(sound) {
+            if (!SOUNDS.includes(sound) || sound === this._sound) { this._renderSoundOptions(); return; }
+            if (sound === 'file' && !this._soundFile) { this._renderSoundOptions(); return; }
+            if (sound === 'url' && !this._soundUrl) { this._renderSoundOptions(); return; }
+            this._stopTest();
+            this._sound = sound;
+            this._renderSoundOptions();
+            this._save();
+            this._emitChange();
+        }
+
+        /** Rebuilds the S: dropdown: TONE, plus the picked file and the `sound` URL when present. */
+        _renderSoundOptions() {
+            const sel = this._soundSelect;
+            sel.textContent = '';
+            const add = (value, label, title) => {
+                const opt = new Option(label, value);
+                opt.title = title;
+                sel.appendChild(opt);
+            };
+            add('tone', 'TONE', 'Built-in terminal double beep (Web Audio, no file needed)');
+            if (this._soundFile) add('file', shortName(this._soundFile.name), this._soundFile.name);
+            else if (this._soundName) add('file', shortName(this._soundName), `${this._soundName} (loading from browser storage…)`);
+            if (this._soundUrl) add('url', shortName(urlBaseName(this._soundUrl)), this._soundUrl);
+            sel.value = this._sound;
+            if (sel.value !== this._sound) { // the chosen source is gone
+                this._sound = 'tone';
+                sel.value = 'tone';
+            }
+            sel.title = `Alarm sound: ${this.alarmSoundName}`;
+        }
+
+        /** Pull a previously picked file back out of IndexedDB. */
+        async _loadStoredSound() {
+            if (this.hasAttribute('no-persist')) { this._soundName = null; this._renderSoundOptions(); return; }
+            let rec = null;
+            try { rec = await soundStore.get(this._storageKey); } catch (e) { /* no IndexedDB */ }
+            if (!this._initialized) return;
+            if (rec && rec.blob && typeof rec.blob.size === 'number') {
+                this._soundFile = { name: rec.name || this._soundName || 'sound', type: rec.type || '', blob: rec.blob };
+                this._soundName = this._soundFile.name;
+            } else {
+                this._soundName = null;
+                if (this._sound === 'file') this._sound = this._soundUrl ? 'url' : 'tone';
+            }
+            this._renderSoundOptions();
+        }
+
+        /** The URL the alarm should play, or null for the built-in tone. */
+        _soundSource() {
+            if (this._sound === 'file' && this._soundFile) {
+                if (!this._soundObjectUrl) this._soundObjectUrl = URL.createObjectURL(this._soundFile.blob);
+                return this._soundObjectUrl;
+            }
+            if (this._sound === 'url' && this._soundUrl) return this._soundUrl;
+            return null;
+        }
+
+        _releaseObjectUrl() {
+            if (!this._soundObjectUrl) return;
+            try { URL.revokeObjectURL(this._soundObjectUrl); } catch (e) { /* ignore */ }
+            this._soundObjectUrl = null;
+        }
+
+        /**
+         * Start the alarm sound: the chosen file/URL looping through <audio>, or
+         * the tone. If the file cannot play (decode error, autoplay blocked,
+         * offline URL) the tone takes over, so an alarm is never silent for want
+         * of an asset. Resolves true when the chosen source is playing.
+         */
+        async _startSound(loop = true) {
+            this._stopSound();
+            const src = this._soundSource();
+            if (!src) { this._startBeeps(); return true; }
+            const ok = await this._playAudio(src, loop);
+            if (!ok) {
+                this._startBeeps();
+                if (this._soundTestTimer) this._flash(this._soundTestBtn, 'ERR');
+            }
+            return ok;
+        }
+
+        _playAudio(src, loop) {
+            return new Promise((resolve) => {
+                let audio;
+                try {
+                    audio = new Audio();
+                } catch (e) { resolve(false); return; }
+                let settled = false;
+                const done = (ok) => {
+                    if (settled) return;
+                    settled = true;
+                    if (!ok && this._audioEl === audio) this._audioEl = null;
+                    resolve(ok);
+                };
+                audio.loop = loop;
+                audio.preload = 'auto';
+                audio.addEventListener('error', () => done(false), { once: true });
+                audio.addEventListener('playing', () => done(true), { once: true });
+                this._audioEl = audio;
+                audio.src = src;
+                let p;
+                try { p = audio.play(); } catch (e) { done(false); return; }
+                if (p && typeof p.then === 'function') p.then(() => done(true), () => done(false));
+            });
+        }
+
+        _stopSound() {
+            this._stopBeeps();
+            const audio = this._audioEl;
+            if (!audio) return;
+            this._audioEl = null;
+            try {
+                audio.pause();
+                audio.removeAttribute('src');
+                audio.load();
+            } catch (e) { /* ignore */ }
+        }
+
+        _flash(btn, label) {
+            const prev = btn.dataset.label || btn.textContent;
+            btn.dataset.label = prev;
+            btn.textContent = label;
+            btn.classList.add('active');
+            clearTimeout(btn._flashTimer);
+            btn._flashTimer = setTimeout(() => {
+                btn.textContent = prev;
+                btn.classList.remove('active');
+                delete btn.dataset.label;
+            }, FEEDBACK_MS);
+        }
+
+        // --- Analog dial ---
+
+        _setAnalog(on) {
+            on = !!on;
+            if (on === this._analog) return;
+            this._analog = on;
+            this._applyAnalog();
+            this._updateClock();
+            this._save();
+            this._emitChange();
+        }
+
+        _applyAnalog() {
+            this.classList.toggle('analog', this._analog);
+            this._toggleAnalogBtn.classList.toggle('active', this._analog);
+            this._toggleAnalogBtn.title = this._analog
+                ? 'Analog dial — click for the binary rows'
+                : 'Show the time on an analog dial (numerals follow BIN/BCD/DEC)';
+        }
+
+        /** 60 ticks and 12 numerals, built once; the numerals' text follows the display mode. */
+        _buildDial() {
+            const NS = 'http://www.w3.org/2000/svg';
+            const ticks = this._dialTicks;
+            for (let i = 0; i < 60; i++) {
+                const major = i % 5 === 0;
+                const line = document.createElementNS(NS, 'line');
+                line.setAttribute('class', major ? 'tick major' : 'tick');
+                line.setAttribute('x1', '50');
+                line.setAttribute('y1', String(50 - DIAL_R));
+                line.setAttribute('x2', '50');
+                line.setAttribute('y2', String(50 - DIAL_R + (major ? 5 : 2.5)));
+                line.setAttribute('transform', `rotate(${i * 6} 50 50)`);
+                ticks.appendChild(line);
+            }
+            this._numeralEls = [];
+            for (let n = 1; n <= 12; n++) {
+                const a = (n * 30) * Math.PI / 180;
+                const text = document.createElementNS(NS, 'text');
+                text.setAttribute('class', 'numeral');
+                text.setAttribute('x', (50 + DIAL_NUMERAL_R * Math.sin(a)).toFixed(2));
+                text.setAttribute('y', (50 - DIAL_NUMERAL_R * Math.cos(a)).toFixed(2));
+                this._dialNumerals.appendChild(text);
+                this._numeralEls.push(text);
+            }
+        }
+
+        /** Numerals are 4-bit binary in BIN/BCD, decimal in DEC. */
+        _updateNumerals() {
+            if (!this._numeralEls) return;
+            const dec = this._displayMode === 'time';
+            this._numeralEls.forEach((el, i) => {
+                const n = i + 1;
+                el.textContent = dec ? String(n) : n.toString(2).padStart(4, '0');
+            });
+        }
+
+        /** Hands step once a second; the minute and hour hands creep between marks like a real movement. */
+        _updateDial(h24, m, s) {
+            if (!this._analog) return;
+            const sec = s * 6;
+            const min = m * 6 + s * 0.1;
+            const hr = (h24 % 12) * 30 + m * 0.5 + s / 120;
+            this._handSecond.setAttribute('transform', `rotate(${sec.toFixed(1)} 50 50)`);
+            this._handMinute.setAttribute('transform', `rotate(${min.toFixed(2)} 50 50)`);
+            this._handHour.setAttribute('transform', `rotate(${hr.toFixed(2)} 50 50)`);
+            // A 12-hour dial loses AM/PM; give it back in the display's own encoding.
+            let annot;
+            if (this._hourMode === '12') annot = h24 < 12 ? 'AM' : 'PM';
+            else if (this._displayMode === 'time') annot = String(h24).padStart(2, '0') + 'h';
+            else annot = h24.toString(2).padStart(TIME_STD_BITS, '0');
+            if (this._dialAnnot.textContent !== annot) this._dialAnnot.textContent = annot;
+            this._analogEl.setAttribute('aria-label',
+                `Analog clock: ${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`);
         }
 
         // --- Stopwatch ---
@@ -1769,7 +2270,9 @@
                     alarmArmed: this._alarmArmed,
                     timerRunning: this._timerEnd !== null,
                     stopwatchRunning: this._swStart !== null,
-                    timezones: [...this._timezones]
+                    timezones: [...this._timezones],
+                    analog: this._analog,
+                    sound: this._sound
                 }
             }));
         }
@@ -1877,6 +2380,9 @@
 
                 // 4. Thin strip below the time rows sweeps toward the next minute
                 this._updateSecondsBar(parseInt(secondsStr, 10));
+
+                // 4b. Analog dial (only while ANA is on)
+                this._updateDial(rawHours24, now.getMinutes(), now.getSeconds());
 
                 // 5. Alarm & countdown (active in every display mode)
                 this._checkAlarm(now);

@@ -196,11 +196,18 @@ Per instance, keyed by `storage-key`:
 
 ```
 binary-clock:v1:<key>       {x, y, base, rotX, rotY, displayMode, hourMode,
-                             dateMode, theme, alarm, alarmArmed, timerEnd,
-                             timerDuration, swElapsed, swStart, laps, timezones,
-                             placed}
+                             dateMode, theme, analog, alarm, alarmArmed,
+                             sound, soundName, timerEnd, timerDuration,
+                             swElapsed, swStart, laps, timezones, placed}
 binary-converter:v1:<key>   {x, y, base, mode, theme}
+IndexedDB binary-clock/sounds[<key>]   {name, type, blob}   — the picked alarm file
 ```
+
+* **A picked alarm sound lives in IndexedDB**, not localStorage: an MP3 is
+  megabytes, localStorage is ~5 MB in total and string-only. localStorage keeps
+  only the choice (`sound: 'file'`) and the file name, so the dropdown can show
+  the name immediately while the blob is fetched asynchronously; if the blob is
+  gone (cleared site data, `no-persist`), the choice degrades to the tone.
 
 * **Saved state beats attributes.** Attributes are first-run defaults; once a
   reader has touched the widget, their choices win. To force a new default on
@@ -265,13 +272,82 @@ adds two things of its own:
 * **Round-trip in one click.** `SWAP` feeds the previous result back into the
   input, so encode→decode is a single button.
 
-Decoding accepts an unbroken stream (chunking it into bytes when the length is a
-multiple of 8) and names the offending segment on failure rather than producing
-mojibake.
+Decoding is forgiving about whitespace and strict about bits. Segments are split
+on any whitespace; if every segment is a whole number of bytes (8, 16, 24 … bits)
+each is chunked; otherwise, if the *total* is a whole number of bytes, the stream
+is rejoined end to end — which is what rows copied out of the opening image
+need, since the field wraps mid-byte — and the count line says so. Only when
+neither holds does it fail, naming the offending segment and its length.
+
+Bytes are decoded as UTF-8 with `fatal: true`; on failure they are read one byte
+per character (Latin-1). That is exactly the per-code-point dialect of the
+Python CLIs for U+0080–U+00FF, so `11101001` comes back as `é` rather than
+U+FFFD, and the count line flags `Latin-1` so the reader knows which agreement
+was in force.
+
+* **The result is tracked, not scraped.** `_result` holds the conversion; the
+  output element also shows placeholders and error text. Reading the result
+  back from the DOM is how SWAP once fed *binary appears here* into the input.
+* **SAVE writes exactly the result** — no trailing newline — as a Blob download
+  named `<binary|text>-YYYYMMDD-HHMMSS.txt` (local time), so
+  OPEN → SAVE → OPEN is byte-for-byte. OPEN (button or file drop) reads the
+  file with `File.text()`, capped at 1 MiB, and switches to `BIN→TXT` when the
+  content is nothing but bits and whitespace.
+* **COPY degrades in steps**: Clipboard API → `execCommand('copy')` on a
+  hidden textarea → select the output and label the button `SEL`, so a
+  non-secure origin still gets the text into the clipboard with one more key.
+* Output wraps with `overflow-wrap: anywhere` and `word-break: normal`, so lines
+  break between bytes and never inside one.
 
 ---
 
-## 11. Blocktime
+## 11. Analog dial
+
+`ANA` swaps the H/M/S rows and seconds bar for an inline SVG in a 100×100
+viewBox: 60 ticks and 12 numerals built once in the constructor, three hands
+rotated with `transform="rotate(deg 50 50)"` from the same per-second tick that
+drives the rows. The minute and hour hands creep (`m·6 + s·0.1`, `h·30 + m·0.5`)
+like a movement; the second hand steps. Numerals follow the display mode —
+4-bit binary (`0001` … `1100`) in BIN/BCD, decimal in DEC — so the dial teaches
+the same table the rows do. A 12-hour dial loses AM/PM, so a dim annotation under
+the pivot gives it back: `AM`/`PM` in 12-hour mode, the hour as an 8-bit byte in
+24-hour mode (`22h` in DEC). Everything is `currentColor`-driven through the
+same custom properties, so the dial themes with the face; the second hand
+borrows the amber sign-bit colour.
+
+---
+
+## 12. Alarm sound
+
+Three sources, selected in the `S:` row and persisted as `sound`:
+
+| Source | What it is | Played by |
+| :--- | :--- | :--- |
+| `tone` | Built-in terminal double beep | Web Audio oscillator, no asset |
+| `file` | An audio file the reader picked | `<audio>` on a `blob:` URL, looping |
+| `url` | The `sound` attribute | `<audio>` on that URL, looping |
+
+`FILE` opens the OS file dialog through a hidden `<input type="file">` accepting
+`.ogg .oga .opus .wav .mp3 .mp4 .m4a .aac .flac .webm`. A pick is refused — the
+button flashes `ERR` with the reason in its tooltip — when it is over 20 MiB or
+`canPlayType()` says the browser cannot decode it; otherwise it is stored in
+IndexedDB and selected. **No transcoding is involved**: the browser's media
+pipeline decodes every listed container natively, and an `.mp4` plays its audio
+track. ffmpeg has no place in a static page and is not needed.
+
+Ringing calls `_startSound()`: the chosen source plays through a fresh
+`Audio` element with `loop = true`, and the promise from `play()` decides the
+outcome. Any failure — decode error, unreachable URL, autoplay refused — starts
+the tone instead, so an alarm is never silent because an asset was. `TEST`
+plays the selection for three seconds through the same path (without looping)
+and, being a user gesture, is also what unlocks audio for an alarm that fires
+while nobody is touching the page. Dismissing pauses the element and drops its
+`src`; the `blob:` URL for a picked file is created on demand and revoked when
+the file is replaced or cleared.
+
+---
+
+## 13. Blocktime
 
 The `BLK` panel reads `eth_getBlockByNumber("latest")` from public JSON-RPC
 endpoints, trying each in turn and sticking with whichever answers
@@ -283,7 +359,7 @@ visible, and a fetch failure leaves the rows dim while the epoch keeps ticking.
 
 ---
 
-## 12. Testing
+## 14. Testing
 
 Behaviour is verified by driving a real browser rather than unit-testing
 internals, because the interesting failures are integration failures. Regressions
@@ -302,5 +378,12 @@ worth keeping covered:
 6. **Landing mode** — lands centred below the heading allowance; docks to the
    margin at `dock-scale` on scroll; returns on scroll back; and a dragged clock
    ignores scrolling from then on.
-6. **Converter** — Hello round-trip, unbroken-stream decoding, error reporting,
-   UTF-8 round-trip, drag-by-frame without disturbing the textarea.
+7. **Converter** — Hello round-trip, unbroken-stream and mid-byte-wrapped
+   decoding, error reporting, UTF-8 and Latin-1 decoding, SWAP on an empty
+   widget, SAVE's file name and exact content, COPY, OPEN by input and by drop,
+   bytes never split across lines, drag-by-frame without disturbing the textarea.
+8. **Analog dial** — hand angles against the wall clock, numerals per display
+   mode, the annotation per hour mode, persistence of `analog`.
+9. **Alarm sound** — TONE beeps; a picked WAV is selected, plays on TEST,
+   loops when a countdown fires, survives a reload from IndexedDB; a `.txt` is
+   refused; a dead `sound` URL falls back to the tone; a live one plays.

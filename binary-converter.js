@@ -2,8 +2,11 @@
 // <binary-converter> — a self-contained text ↔ binary converter widget.
 // Companion to <binary-clock>: same terminal face, same 8-bit space-separated
 // dialect (see https://github.com/Professor-Codephreak/binarytotext).
+// SWAP flips direction, COPY takes the result, SAVE downloads it as a
+// timestamped .txt, OPEN (or drag-and-drop) imports a .txt into the input.
 // Drag the frame to move, bottom-right grip to resize. Position, scale, and
 // direction persist in localStorage per storage-key.
+// Version: 1.1.0
 // License: BANKON
 'use strict';
 
@@ -20,11 +23,17 @@
         text2bin: 'type text here',
         bin2text: '01001000 01100101 01101100 01101100 01101111'
     };
+    const EMPTY_OUT = { text2bin: 'binary appears here', bin2text: 'text appears here' };
+    // What SAVE names the download: binary-YYYYMMDD-HHMMSS.txt / text-YYYYMMDD-HHMMSS.txt
+    const FILE_STEM = { text2bin: 'binary', bin2text: 'text' };
 
     const DEFAULT_BASE = 20;
     const MIN_BASE = 12;
     const MAX_BASE = 48;
     const DRAG_THRESHOLD = 5;
+    const MAX_FILE_BYTES = 1 << 20;   // 1 MiB: an OPENed file must fit a textarea comfortably
+    const FEEDBACK_MS = 900;
+    const VERSION = '1.1.0';
     const STORAGE_PREFIX = 'binary-converter:v1:';
     const FONT_LINK_ID = 'binary-clock-font-vt323'; // shared with <binary-clock>
 
@@ -90,9 +99,11 @@
             background-color: var(--_bg);
             box-shadow: 0 0 0.52em var(--_glow);
             width: 17em;
-            transition: box-shadow 0.25s ease-out;
+            transition: box-shadow 0.25s ease-out, border-style 0.15s;
         }
         :host(.dragging) .face { box-shadow: 0 0 0.9em var(--_glow); }
+        /* A file is being dragged over the widget: OPEN by drop. */
+        :host(.drop) .face { border-style: dashed; box-shadow: 0 0 1.2em var(--_glow); }
 
         .head {
             display: flex;
@@ -127,6 +138,8 @@
         }
         button:hover { color: var(--_hi); border-color: var(--_hi); }
         button.active { box-shadow: 0 0 0.29em var(--_glow); }
+        button:disabled { opacity: 0.45; cursor: default; }
+        button:disabled:hover { color: var(--_c); border-color: var(--_c); }
 
         label {
             display: block;
@@ -149,15 +162,22 @@
             line-height: 1.35;
             padding: 0.3em 0.4em;
             letter-spacing: 0.05em;
-            word-break: break-all;
+            /* Wrap between bytes where there are spaces; never split a byte
+               unless a single run is wider than the box. */
+            word-break: normal;
+            overflow-wrap: anywhere;
             white-space: pre-wrap;
             overflow-y: auto;
             user-select: text;
             -webkit-user-select: text;
+            scrollbar-width: thin;
+            scrollbar-color: var(--_dim) transparent;
         }
         textarea {
-            resize: none;
+            resize: vertical;
             height: 3.6em;
+            min-height: 2.4em;
+            max-height: 14em;
             cursor: text;
         }
         textarea:focus { outline: none; border-color: var(--_c); box-shadow: 0 0 0.29em var(--_glow); }
@@ -165,16 +185,26 @@
 
         .out {
             min-height: 3.6em;
-            max-height: 7em;
+            max-height: 11em;
             margin-bottom: 0.1em;
             text-shadow: 0 0 0.2em var(--_glow);
+            cursor: text;
         }
         .out.empty { color: var(--_dim); text-shadow: none; }
         .out.error { color: var(--_err); border-color: var(--_err); text-shadow: none; }
 
         .row { margin-bottom: 0.5em; }
         .foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; }
-        .count { font-size: 0.65em; color: var(--_dim); white-space: nowrap; }
+        .count {
+            font-size: 0.65em;
+            color: var(--_dim);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            min-width: 0;
+        }
+        .foot .btns { flex-shrink: 0; }
+        input[type="file"] { display: none; }
 
         .handle {
             position: absolute;
@@ -202,7 +232,7 @@
                 <span class="title" id="title">TXT&#8594;BIN</span>
                 <div class="btns">
                     <button id="swap-btn" title="Swap conversion direction">SWAP</button>
-                    <button id="copy-btn" title="Copy the result">COPY</button>
+                    <button id="open-btn" title="Open a .txt file into the input (or drop one on the widget)">OPEN</button>
                     <button id="clear-btn" title="Clear">CLR</button>
                 </div>
             </div>
@@ -212,9 +242,16 @@
             </div>
             <div class="row">
                 <label for="out" id="out-label">OUT</label>
-                <div class="out empty" id="out" role="status" aria-live="polite" aria-label="Conversion result"></div>
+                <div class="out empty" id="out" role="status" aria-live="polite" aria-label="Conversion result" title="Click to select all"></div>
             </div>
-            <div class="foot"><span class="count" id="count"></span></div>
+            <div class="foot">
+                <span class="count" id="count"></span>
+                <div class="btns">
+                    <button id="copy-btn" title="Copy the result to the clipboard">COPY</button>
+                    <button id="save-btn" title="Download the result as a timestamped .txt file">SAVE</button>
+                </div>
+            </div>
+            <input type="file" id="file-in" accept=".txt,.bin,.md,.csv,.log,text/plain" aria-hidden="true" tabindex="-1">
             <div class="handle" title="Drag to resize"></div>
         </div>
     `;
@@ -236,41 +273,74 @@
     }
 
     /**
-     * Space-separated (or unbroken) 8-bit binary → text.
-     * Returns {text} or {error} with a message naming the offending segment.
+     * Bytes → text. UTF-8 first (the dialect this widget writes); if the bytes
+     * are not valid UTF-8 they are read one byte per character (Latin-1), which
+     * is what the per-code-point Python CLIs in binarytotext produce for
+     * U+0080–U+00FF — so `11101001` reads as `é` rather than a replacement mark.
      */
-    function binaryToText(input) {
-        const s = String(input).trim();
-        if (!s) return { text: '' };
-        let tokens;
-        if (/\s/.test(s)) {
-            tokens = s.split(/\s+/);
-        } else if (/^[01]+$/.test(s) && s.length % 8 === 0) {
-            tokens = s.match(/.{8}/g); // unbroken stream: chunk it into bytes
-        } else if (/^[01]+$/.test(s)) {
-            return { error: `Error: ${s.length} bits is not a whole number of 8-bit bytes.` };
-        } else {
-            tokens = [s];
-        }
-        const bytes = new Uint8Array(tokens.length);
-        for (let i = 0; i < tokens.length; i++) {
-            const t = tokens[i];
-            if (!/^[01]+$/.test(t)) {
-                return { error: `Error: invalid binary segment -> '${t}'. Only 0 and 1 are allowed.` };
-            }
-            if (t.length !== 8) {
-                return { error: `Error: each segment must be 8 bits. Error at -> '${t}' (${t.length}).` };
-            }
-            bytes[i] = parseInt(t, 2);
-        }
+    function decodeBytes(bytes) {
         try {
-            return { text: new TextDecoder('utf-8', { fatal: false }).decode(bytes) };
+            return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), encoding: 'utf-8' };
         } catch (e) {
-            return { error: 'Error: could not decode those bytes as text.' };
+            let text = '';
+            for (let i = 0; i < bytes.length; i += 4096) {
+                text += String.fromCharCode.apply(null, bytes.subarray(i, i + 4096));
+            }
+            return { text, encoding: 'latin1' };
         }
     }
 
+    /**
+     * Binary → text. Accepts 8-bit segments separated by any whitespace, longer
+     * segments that are whole bytes (16, 24 … bits), an unbroken stream, and a
+     * stream wrapped at arbitrary points (rows copied from a binary field)
+     * provided the total is a whole number of bytes.
+     * Returns {text, bytes, encoding, rejoined} or {error} naming the offending segment.
+     */
+    function binaryToText(input) {
+        const s = String(input).trim();
+        if (!s) return { text: '', bytes: 0, encoding: 'utf-8', rejoined: false };
+        const tokens = s.split(/\s+/);
+        for (const t of tokens) {
+            if (!/^[01]+$/.test(t)) {
+                return { error: `Error: invalid binary segment -> '${t}'. Only 0 and 1 are allowed.` };
+            }
+        }
+        let words;
+        let rejoined = false;
+        if (tokens.every((t) => t.length % 8 === 0)) {
+            words = tokens.flatMap((t) => t.match(/.{8}/g));
+        } else {
+            const all = tokens.join('');
+            if (all.length % 8 !== 0) {
+                if (tokens.length === 1) {
+                    return { error: `Error: ${all.length} bits is not a whole number of 8-bit bytes.` };
+                }
+                const bad = tokens.find((t) => t.length % 8 !== 0);
+                return { error: `Error: each segment must be 8 bits. Error at -> '${bad}' (${bad.length}). ${all.length} bits in total is not a whole number of bytes.` };
+            }
+            words = all.match(/.{8}/g); // a stream wrapped mid-byte: read it end to end
+            rejoined = true;
+        }
+        const bytes = new Uint8Array(words.length);
+        for (let i = 0; i < words.length; i++) bytes[i] = parseInt(words[i], 2);
+        const decoded = decodeBytes(bytes);
+        return { text: decoded.text, bytes: bytes.length, encoding: decoded.encoding, rejoined };
+    }
+
+    /** Local-time stamp for file names: YYYYMMDD-HHMMSS. */
+    function timestamp(d = new Date()) {
+        const p = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+    }
+
+    /** True when a file's content is nothing but bits and whitespace. */
+    function looksBinary(text) {
+        return /[01]/.test(text) && /^[01\s]+$/.test(text);
+    }
+
     class BinaryConverterElement extends HTMLElement {
+        static get version() { return VERSION; }
         static get observedAttributes() { return ['mode', 'theme']; }
 
         constructor() {
@@ -287,8 +357,11 @@
 
             this._titleEl = root.getElementById('title');
             this._swapBtn = root.getElementById('swap-btn');
-            this._copyBtn = root.getElementById('copy-btn');
+            this._openBtn = root.getElementById('open-btn');
             this._clearBtn = root.getElementById('clear-btn');
+            this._copyBtn = root.getElementById('copy-btn');
+            this._saveBtn = root.getElementById('save-btn');
+            this._fileIn = root.getElementById('file-in');
             this._inEl = root.getElementById('in');
             this._outEl = root.getElementById('out');
             this._inLabel = root.getElementById('in-label');
@@ -305,25 +378,48 @@
             this._drag = null;
             this._saveTimer = null;
             this._initialized = false;
+            this._result = '';         // the conversion result proper (never the placeholder)
+            this._error = false;
+            this._outPress = null;     // where a press on the output started, to tell click from drag-select
+            this._dragDepth = 0;       // nested dragenter/dragleave bookkeeping for file drops
 
             this._onWindowResize = this._onWindowResize.bind(this);
 
             this._swapBtn.addEventListener('click', () => {
                 this._setMode(this._mode === 'text2bin' ? 'bin2text' : 'text2bin');
             });
-            this._copyBtn.addEventListener('click', () => this._copyResult());
+            this._openBtn.addEventListener('click', () => this._fileIn.click());
+            this._fileIn.addEventListener('change', () => {
+                const file = this._fileIn.files && this._fileIn.files[0];
+                if (file) this._loadFile(file);
+                this._fileIn.value = '';
+            });
             this._clearBtn.addEventListener('click', () => {
                 this._inEl.value = '';
                 this._convert();
                 this._inEl.focus();
             });
+            this._copyBtn.addEventListener('click', () => this._copyResult());
+            this._saveBtn.addEventListener('click', () => this._saveResult());
             this._inEl.addEventListener('input', () => this._convert());
+            this._outEl.addEventListener('click', (e) => {
+                // A plain click selects the whole result; a drag-select is left alone.
+                const p = this._outPress;
+                this._outPress = null;
+                if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) >= DRAG_THRESHOLD) return;
+                this._selectResult();
+            });
 
             this.addEventListener('pointerdown', (e) => this._onPointerDown(e));
             this.addEventListener('pointermove', (e) => this._onPointerMove(e));
             this.addEventListener('pointerup', (e) => this._onPointerUp(e));
             this.addEventListener('pointercancel', (e) => this._onPointerUp(e));
             this.addEventListener('dragstart', (e) => e.preventDefault());
+            // Drop a .txt anywhere on the widget to OPEN it.
+            this.addEventListener('dragenter', (e) => this._onDragEnter(e));
+            this.addEventListener('dragover', (e) => this._onDragOver(e));
+            this.addEventListener('dragleave', (e) => this._onDragLeave(e));
+            this.addEventListener('drop', (e) => this._onDrop(e));
         }
 
         // --- Lifecycle ---
@@ -350,25 +446,38 @@
 
         attributeChangedCallback(name, oldValue, newValue) {
             if (!this._initialized || oldValue === newValue) return;
-            if (name === 'mode') this._setMode(newValue);
+            if (name === 'mode') this._setMode(newValue, false);
             else if (name === 'theme') this._setTheme(newValue);
         }
 
         // --- Public API ---
 
         get mode() { return this._mode; }
-        set mode(v) { this._setMode(String(v)); }
+        set mode(v) { this._setMode(String(v), false); }
         get theme() { return this._theme; }
         set theme(v) { this._setTheme(String(v)); }
         /** Current input text. */
         get value() { return this._inEl.value; }
         set value(v) { this._inEl.value = String(v ?? ''); this._convert(); }
-        /** Current conversion result (empty string when the input is invalid). */
-        get result() { return this._error ? '' : this._outEl.textContent; }
+        /** Current conversion result (empty string when the input is empty or invalid). */
+        get result() { return this._error ? '' : this._result; }
+        /** The error message currently shown, or null. */
+        get error() { return this._error ? this._result : null; }
+        /** File name SAVE would use right now, e.g. binary-20260828-002133.txt */
+        get fileName() { return `${FILE_STEM[this._mode]}-${timestamp()}.txt`; }
 
         /** Convert without touching the widget: static-style helpers. */
         static toBinary(text) { return textToBinary(String(text)); }
         static toText(binary) { return binaryToText(binary); }
+
+        /** Flip direction, feeding the current result back in (what SWAP does). */
+        swap() { this._setMode(this._mode === 'text2bin' ? 'bin2text' : 'text2bin'); }
+        /** Copy the result to the clipboard; resolves true on success. */
+        copy() { return this._copyResult(); }
+        /** Download the result as a timestamped .txt file. */
+        save() { this._saveResult(); }
+        /** Load a File/Blob (text) into the input, picking the direction from its content. */
+        open(file) { return this._loadFile(file); }
 
         clearSavedState() {
             try { localStorage.removeItem(STORAGE_PREFIX + this._storageKey); } catch (e) { /* ignore */ }
@@ -424,16 +533,19 @@
 
         // --- Conversion ---
 
-        _setMode(mode) {
+        /**
+         * Switch direction. With `feed` (the SWAP button), the previous result
+         * becomes the new input so a round trip is one click; the placeholder
+         * and error text never are.
+         */
+        _setMode(mode, feed = true) {
             if (!MODES.includes(mode) || mode === this._mode) return;
-            // Swapping feeds the previous result back in, so a round trip is one click.
-            const prev = this._error ? '' : this._outEl.textContent;
+            const prev = this.result;
             this._mode = mode;
             this._applyMode();
-            if (prev) this._inEl.value = prev;
+            if (feed && prev) this._inEl.value = prev;
             this._convert();
             this._save();
-            this._emitChange();
         }
 
         _applyMode() {
@@ -461,47 +573,163 @@
             const input = this._inEl.value;
             this._error = false;
             if (!input.trim()) {
-                this._outEl.textContent = this._mode === 'text2bin' ? 'binary appears here' : 'text appears here';
+                this._result = '';
+                this._outEl.textContent = EMPTY_OUT[this._mode];
                 this._outEl.className = 'out empty';
                 this._countEl.textContent = '';
-                return;
-            }
-            if (this._mode === 'text2bin') {
+                this._countEl.title = '';
+            } else if (this._mode === 'text2bin') {
                 const bin = textToBinary(input);
-                this._outEl.textContent = bin;
-                this._outEl.className = 'out';
                 const bytes = bin ? bin.split(' ').length : 0;
-                this._countEl.textContent = `${bytes} byte${bytes === 1 ? '' : 's'} · ${bytes * 8} bits`;
+                const chars = [...input].length;
+                this._showResult(bin, `${bytes} byte${bytes === 1 ? '' : 's'} · ${bytes * 8} bits · ${chars} char${chars === 1 ? '' : 's'}`);
             } else {
                 const res = binaryToText(input);
                 if (res.error) {
-                    this._error = true;
-                    this._outEl.textContent = res.error;
-                    this._outEl.className = 'out error';
-                    this._countEl.textContent = '';
+                    this._showError(res.error);
                 } else {
-                    this._outEl.textContent = res.text;
-                    this._outEl.className = 'out';
                     const chars = [...res.text].length;
-                    this._countEl.textContent = `${chars} char${chars === 1 ? '' : 's'}`;
+                    const notes = [`${chars} char${chars === 1 ? '' : 's'}`, `${res.bytes} byte${res.bytes === 1 ? '' : 's'}`];
+                    if (res.encoding === 'latin1') notes.push('Latin-1');
+                    if (res.rejoined) notes.push('rejoined at byte boundaries');
+                    this._showResult(res.text, notes.join(' · '),
+                        (res.encoding === 'latin1' ? 'Not valid UTF-8, so read one byte per character (Latin-1). ' : '')
+                        + (res.rejoined ? 'Segments were not whole bytes, so the stream was read end to end.' : ''));
                 }
             }
+            this._copyBtn.disabled = this._saveBtn.disabled = !this.result;
             this._emitChange();
         }
 
+        _showResult(text, count, countTitle = '') {
+            this._result = text;
+            this._outEl.textContent = text;
+            this._outEl.className = 'out';
+            this._countEl.textContent = count;
+            this._countEl.title = countTitle;
+        }
+
+        _showError(message) {
+            this._error = true;
+            this._result = message;
+            this._outEl.textContent = message;
+            this._outEl.className = 'out error';
+            this._countEl.textContent = '';
+            this._countEl.title = '';
+        }
+
+        _flash(btn, label) {
+            const prev = btn.dataset.label || btn.textContent;
+            btn.dataset.label = prev;
+            btn.textContent = label;
+            btn.classList.add('active');
+            clearTimeout(btn._flashTimer);
+            btn._flashTimer = setTimeout(() => {
+                btn.textContent = prev;
+                btn.classList.remove('active');
+            }, FEEDBACK_MS);
+        }
+
         async _copyResult() {
-            const text = this._outEl.classList.contains('empty') ? '' : this._outEl.textContent;
-            if (!text || this._error) return;
+            const text = this.result;
+            if (!text) return false;
+            let ok = false;
             try {
                 await navigator.clipboard.writeText(text);
-                const prev = this._copyBtn.textContent;
-                this._copyBtn.textContent = 'OK';
-                this._copyBtn.classList.add('active');
-                setTimeout(() => {
-                    this._copyBtn.textContent = prev;
-                    this._copyBtn.classList.remove('active');
-                }, 900);
-            } catch (e) { /* clipboard blocked: the text is selectable anyway */ }
+                ok = true;
+            } catch (e) {
+                ok = this._copyLegacy(text);
+            }
+            if (ok) {
+                this._flash(this._copyBtn, 'OK');
+            } else {
+                // Clipboard blocked (insecure context, permissions): leave the
+                // whole result selected so Ctrl+C / long-press finishes the job.
+                this._selectResult();
+                this._flash(this._copyBtn, 'SEL');
+            }
+            return ok;
+        }
+
+        _copyLegacy(text) {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.setAttribute('readonly', '');
+                ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;';
+                this.shadowRoot.appendChild(ta);
+                ta.select();
+                const ok = document.execCommand && document.execCommand('copy');
+                ta.remove();
+                return !!ok;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        _selectResult() {
+            if (!this.result) return;
+            try {
+                const range = document.createRange();
+                range.selectNodeContents(this._outEl);
+                const sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(range);
+            } catch (e) { /* selection unavailable */ }
+        }
+
+        /** Download the result as a .txt named by the moment it was saved. */
+        _saveResult() {
+            const text = this.result;
+            if (!text) return;
+            try {
+                // Exactly the result, no trailing newline, so OPEN → SAVE → OPEN is byte-for-byte.
+                const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = this.fileName;
+                a.style.display = 'none';
+                this.shadowRoot.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 2000);
+                this._flash(this._saveBtn, 'OK');
+                this.dispatchEvent(new CustomEvent('binary-converter-save', {
+                    bubbles: true, composed: true,
+                    detail: { mode: this._mode, fileName: a.download, size: blob.size }
+                }));
+            } catch (e) {
+                this._flash(this._saveBtn, 'ERR');
+            }
+        }
+
+        /** Read a text file into the input; bits-only content switches to BIN→TXT. */
+        async _loadFile(file) {
+            if (!file || typeof file.text !== 'function') return false;
+            if (file.size > MAX_FILE_BYTES) {
+                this._showError(`Error: '${file.name || 'file'}' is ${Math.round(file.size / 1024)} KB; OPEN takes files up to ${MAX_FILE_BYTES / 1024} KB.`);
+                this._copyBtn.disabled = this._saveBtn.disabled = true;
+                return false;
+            }
+            let text;
+            try {
+                text = await file.text();
+            } catch (e) {
+                this._showError(`Error: could not read '${file.name || 'file'}'.`);
+                this._copyBtn.disabled = this._saveBtn.disabled = true;
+                return false;
+            }
+            const mode = looksBinary(text) ? 'bin2text' : 'text2bin';
+            if (mode !== this._mode) this._setMode(mode, false);
+            this._inEl.value = text;
+            this._convert();
+            this._flash(this._openBtn, 'OK');
+            this.dispatchEvent(new CustomEvent('binary-converter-open', {
+                bubbles: true, composed: true,
+                detail: { mode: this._mode, fileName: file.name || '', size: file.size }
+            }));
+            return true;
         }
 
         _emitChange() {
@@ -510,6 +738,41 @@
                 composed: true,
                 detail: { mode: this._mode, value: this._inEl.value, result: this.result, error: this._error }
             }));
+        }
+
+        // --- File drop ---
+
+        _hasFiles(e) {
+            const types = e.dataTransfer && e.dataTransfer.types;
+            return !!types && Array.prototype.includes.call(types, 'Files');
+        }
+
+        _onDragEnter(e) {
+            if (!this._hasFiles(e)) return;
+            e.preventDefault();
+            this._dragDepth++;
+            this.classList.add('drop');
+        }
+
+        _onDragOver(e) {
+            if (!this._hasFiles(e)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+        }
+
+        _onDragLeave(e) {
+            if (!this._hasFiles(e)) return;
+            this._dragDepth = Math.max(0, this._dragDepth - 1);
+            if (this._dragDepth === 0) this.classList.remove('drop');
+        }
+
+        _onDrop(e) {
+            if (!this._hasFiles(e)) return;
+            e.preventDefault();
+            this._dragDepth = 0;
+            this.classList.remove('drop');
+            const file = e.dataTransfer.files && e.dataTransfer.files[0];
+            if (file) this._loadFile(file);
         }
 
         // --- Placement / drag / resize ---
@@ -561,7 +824,10 @@
             if (path.some((n) => n.tagName === 'BUTTON' || n.tagName === 'TEXTAREA')) return;
             const onHandle = path.includes(this._handle);
             // Selecting the output text must not drag the widget.
-            if (!onHandle && path.includes(this._outEl)) return;
+            if (!onHandle && path.includes(this._outEl)) {
+                this._outPress = { x: e.clientX, y: e.clientY };
+                return;
+            }
 
             const rect = this.getBoundingClientRect();
             this._drag = {

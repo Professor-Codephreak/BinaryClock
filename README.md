@@ -9,7 +9,7 @@ Two custom elements, no build step, no dependencies, no framework. Drop a script
 <binary-clock></binary-clock>
 ```
 
-<sub>Reads the time as 8-bit bytes, BCD nibbles, or plain decimal · 12/24 hour · alarm, countdown, stopwatch · world clock · Ethereum blocktime · light and dark</sub>
+<sub>Reads the time as 8-bit bytes, BCD nibbles, or plain decimal · analog dial with binary numerals · 12/24 hour · alarm (tone or your own audio file), countdown, stopwatch · world clock · Ethereum blocktime · light and dark</sub>
 
 ---
 
@@ -87,6 +87,7 @@ Essentials:
 | `12H`/`24H` button | Toggle 12/24 hour format in every display mode (label shows the format it switches to) |
 | `DATE` button | Toggle the date row between binary (default) and human-readable (`Y: 2026 M: JUL D: 13`) |
 | `LHT`/`DRK` button | Toggle dark/light theme (label shows the theme it switches to) |
+| `ANA` button | Toggle the **analog dial** in place of the H/M/S rows — 60 ticks, three hands, numerals in 4-bit binary (`0001` … `1100`) or decimal in `DEC` mode, with a dim AM/PM (12h) or hour-byte (24h) annotation so nothing a 12-hour dial loses goes missing |
 | `ALM` button | Show/hide the alarm/countdown/stopwatch panel (glows while an alarm is armed, a countdown is running, or the clock is ringing) |
 | `TZ` button | Show/hide the world clock — rows of selectable timezones with live times |
 | `BLK` button | Show/hide blocktime — Ethereum head block height, its timestamp as clock time, and the live Unix epoch |
@@ -97,7 +98,8 @@ Corner grips fade in on hover (faintly visible on touch devices). A press that m
 
 The `ALM` button unfolds a panel with three rows, available in every display mode (binary/BCD/decimal, 12/24, either theme):
 
-* **`A:` alarm** — pick a clock time (native time input) and press `ARM`. The button flips to `OFF` and glows; at the set minute the face pulses and emits terminal-style double beeps. One-shot: it disarms after firing.
+* **`A:` alarm** — pick a clock time (native time input) and press `ARM`. The button flips to `OFF` and glows; at the set minute the face pulses and the alarm sound plays. One-shot: it disarms after firing.
+* **`S:` sound** — what the alarm and countdown play. `TONE` is the built-in terminal double beep (Web Audio, no asset). Press `FILE` to pick any audio file the browser can play — `.ogg` `.wav` `.mp3` `.mp4`/`.m4a` `.aac` `.flac` `.webm` — from the OS file dialog; it becomes the selected sound, loops while the clock rings, and is kept in the browser's IndexedDB under the `storage-key`, so it survives reloads without ever leaving the machine. A `sound="…/alarm.mp3"` attribute adds a third, embedder-supplied option. `TEST` plays the selection for three seconds (and doubles as the user gesture that unlocks audio for an unattended alarm later). If a file cannot be decoded or autoplay is refused, the tone rings instead — an alarm is never silent for want of an asset. No transcoding: the browser's `<audio>` decodes these formats natively, so there is nothing for ffmpeg to do.
 * **`T:` countdown** — enter a duration as `MM:SS`, `HH:MM:SS`, or a bare number of minutes, then `ARM`. The input becomes a live countdown display; at zero the same ring fires.
 * **`W:` stopwatch** — `GO` starts/`STP` pauses (accumulating), `LAP` records a lap while running, `RST` zeroes and clears laps. The readout shows tenths of a second (`m:ss.t`, growing to `h:mm:ss.t`). Laps list newest-first below the row (`L2 +0:03.1 0:08.3` — split and total), scrolling after a few entries, up to 99 laps.
 
@@ -115,10 +117,11 @@ The `TZ` button unfolds a world-clock panel. `+ZONE` adds a row; each row has a 
 ```
 
 * **`SWAP`** flips direction between **`TXT→BIN`** and **`BIN→TXT`**, feeding the previous result back into the input — so a round trip is one click.
-* Conversion is live as you type; **`COPY`** puts the result on the clipboard, **`CLR`** empties the field.
+* Conversion is live as you type. **`COPY`** puts the result on the clipboard (falling back to a legacy copy, and failing that selecting the text for you, where the Clipboard API is blocked); **clicking the output** selects all of it; **`SAVE`** downloads it as a `.txt` named by the moment you saved — `binary-20260828-002133.txt` or `text-20260828-002133.txt` — containing exactly the result, byte for byte; **`OPEN`** loads a `.txt` into the input (or drop a file anywhere on the widget), switching to `BIN→TXT` automatically when the file is nothing but bits; **`CLR`** empties the field.
 * It speaks the same 8-bit space-separated dialect as the clock and [binarytotext](https://github.com/Professor-Codephreak/binarytotext): `Hello` ↔ `01001000 01100101 01101100 01101100 01101111`.
-* Decoding accepts an unbroken stream too (`0100100001101001` → `Hi`), and reports the offending segment on bad input (`invalid binary segment -> '0110a101'`).
-* Encoding is UTF-8 byte-based, so every segment stays exactly 8 bits even for non-ASCII (`€` → 3 bytes) and round-trips cleanly.
+* Decoding is forgiving about *where* the whitespace falls and strict about the bits: an unbroken stream (`0100100001101001` → `Hi`), 16- or 24-bit segments, and a stream wrapped mid-byte across lines (rows copied out of the opening image) all decode, with the count line noting when the stream was *rejoined at byte boundaries*. Bad input names the offending segment (`invalid binary segment -> '0110a101'`, `each segment must be 8 bits. Error at -> '0110010' (7)`).
+* Encoding is UTF-8 byte-based, so every segment stays exactly 8 bits even for non-ASCII (`€` → 3 bytes) and round-trips cleanly. Decoding tries UTF-8 first and, when the bytes are not valid UTF-8, reads one byte per character (Latin-1) — so `11101001` from the per-code-point Python CLI comes back as `é`, not a replacement mark; the count line says `Latin-1` when that happened.
+* The output wraps between bytes, never inside one, and the count line reports bytes, bits, and characters for the whole message.
 * Drag the frame to move, bottom-right grip to resize; the text field and buttons keep their native behavior. Position, scale, and direction persist per `storage-key`.
 
 | Attribute | Values | Description |
@@ -134,6 +137,14 @@ const conv = document.querySelector('binary-converter');
 conv.mode = 'bin2text';
 conv.value = '01001000 01101001';   // sets the input; converts immediately
 conv.result;                        // 'Hi'
+conv.error;                         // the error message shown, or null
+conv.swap();                        // what SWAP does: flip direction, feed the result back in
+conv.copy();                        // -> Promise<boolean>
+conv.save();                        // download the result as <binary|text>-YYYYMMDD-HHMMSS.txt
+conv.fileName;                      // the name save() would use right now
+conv.open(file);                    // load a File/Blob into the input (auto-detects bits)
+conv.addEventListener('binary-converter-save', (e) => console.log(e.detail)); // {mode, fileName, size}
+conv.addEventListener('binary-converter-open', (e) => console.log(e.detail)); // {mode, fileName, size}
 
 // or convert without a widget, via the element's statics:
 customElements.get('binary-converter').toBinary('Hi');  // '01001000 01101001'
@@ -278,7 +289,7 @@ The `BLK` button unfolds a blocktime panel — the clock read from the chain's f
 
 Polling only runs while the panel is open and the tab is visible; offline or with all endpoints unreachable, the block rows stay dim and the epoch row still ticks.
 
-Tap or click anywhere on the widget to silence a ringing alarm (it also auto-silences after 60 seconds). Armed alarms, running countdowns, and the stopwatch persist across reloads — countdowns resume if their deadline is still in the future, and a running stopwatch keeps counting (it is epoch-based, so time away is included). Audio uses the Web Audio API (no assets); if the browser blocks sound before any interaction, the visual ring still fires.
+Tap or click anywhere on the widget to silence a ringing alarm (it also auto-silences after 60 seconds). Armed alarms, running countdowns, the stopwatch, and the chosen alarm sound persist across reloads — countdowns resume if their deadline is still in the future, and a running stopwatch keeps counting (it is epoch-based, so time away is included). The built-in tone uses the Web Audio API (no assets); a picked file or `sound` URL plays through `<audio>` and falls back to the tone if it cannot. If the browser blocks sound before any interaction, the visual ring still fires — press `TEST` once to grant it.
 
 ## Attributes
 
@@ -292,6 +303,8 @@ All attributes are optional and act as **first-run defaults**; saved state wins 
 | `date-mode` | `binary` \| `human` | Initial date format (default `binary`) |
 | `theme` | `dark` \| `light` | Initial theme (default `dark`: green-on-black; `light`: deep green on a pale face) |
 | `alarm` | `HH:MM` | Set and arm an alarm (24h clock time) |
+| `sound` | URL | An audio file (`.ogg` `.wav` `.mp3` `.mp4`/`.m4a` `.aac` `.flac` `.webm`) the alarm rings with; appears as a third choice in the `S:` dropdown and is selected on first run |
+| `analog` | boolean | Start with the analog dial in place of the H/M/S rows |
 | `timezones` | comma-separated IANA names | World-clock zones, e.g. `America/New_York,Asia/Tokyo` (max 10) |
 | `rpc` | URL | Custom EVM JSON-RPC endpoint for the blocktime panel (replaces the built-in list) |
 | `x`, `y` | px numbers | Initial position (default: centered in viewport) |
@@ -316,6 +329,13 @@ clock.dateMode = 'human';    // or 'binary'
 clock.theme = 'light';       // or 'dark'
 clock.alarm = '07:30';       // set + arm an alarm; null disarms
 clock.alarmArmed;            // read-only armed state
+clock.alarmSound = 'file';   // 'tone' | 'file' | 'url' — what rings
+clock.alarmSoundName;        // 'TONE', the picked file's name, or the URL's file name
+clock.soundUrl = '/alarm.mp3'; // mirrors the `sound` attribute; null clears it
+clock.loadAlarmSound(file);  // use an audio File/Blob -> Promise<boolean>; refused if unplayable or > 20 MB
+clock.testAlarmSound();      // play the selection for 3 s -> Promise<boolean>; also unlocks audio
+clock.clearAlarmSound();     // forget the picked file
+clock.analog = true;         // analog dial instead of the binary rows
 clock.timer = '5:00';        // start a countdown (seconds, 'MM:SS', 'HH:MM:SS', or minutes); null stops
 clock.timerRemaining;        // seconds left, or null
 clock.dismissAlarm();        // silence a ringing alarm/timer
@@ -327,11 +347,12 @@ clock.stopwatchLaps;         // [{lap, total, split}, ...] oldest first
 clock.timezones = ['UTC', 'Asia/Tokyo']; // world clock; also accepts 'UTC,Asia/Tokyo'
 clock.blockHeight;           // latest fetched Ethereum block number, or null
 clock.blockTimestamp;        // that block's Unix timestamp (s), or null
-clock.addEventListener('binary-clock-alarm', (e) => console.log(e.detail)); // {kind: 'alarm'|'timer', ...}
+clock.addEventListener('binary-clock-alarm', (e) => console.log(e.detail)); // {kind: 'alarm'|'timer', sound, soundName, ...}
 clock.scale;                 // read-only current base font size (px)
 clock.resetView();           // default rotation + scale, re-center
 clock.clearSavedState();     // drop this instance's localStorage entry
-clock.addEventListener('binary-clock-change', (e) => console.log(e.detail)); // {displayMode, hourMode, dateMode, theme}
+customElements.get('binary-clock').version; // '1.1.0' (binary-converter exposes the same)
+clock.addEventListener('binary-clock-change', (e) => console.log(e.detail)); // {displayMode, hourMode, dateMode, theme, analog, sound, ...}
 ```
 
 ## Theming
@@ -428,14 +449,14 @@ The `DATE` button toggles a human-readable format instead — `Y: 2026  M: JUL  
 
 ### Persistence
 
-Each instance saves `{position, scale, rotation, displayMode, hourMode}` under `binary-clock:v1:<storage-key>`. Mode toggles and drag-ends save immediately; mid-drag movement is debounced (~200ms). On load, saved geometry is validated and clamped to the current viewport. Use the `no-persist` attribute to opt out.
+Each instance saves `{position, scale, rotation, displayMode, hourMode, dateMode, theme, analog, alarm, sound, …}` under `binary-clock:v1:<storage-key>`; a picked alarm sound file is stored in IndexedDB (`binary-clock` / `sounds`) under the same key, since it is far too big for localStorage. Mode toggles and drag-ends save immediately; mid-drag movement is debounced (~200ms). On load, saved geometry is validated and clamped to the current viewport. Use the `no-persist` attribute to opt out of both.
 
 ## File Structure
 ```txt
 .
 ├── binary-clock.js       # <binary-clock>: element, styles, clock logic,
 │                         #   move/tilt/resize, persistence, panels, font loader
-├── binary-converter.js   # <binary-converter>: text ↔ binary with a SWAP toggle
+├── binary-converter.js   # <binary-converter>: text ↔ binary; SWAP, COPY, SAVE (.txt), OPEN
 ├── index.html            # Demo page: one clock + one converter
 ├── faq.html              # Reader-facing FAQ
 ├── README.md             # Install, attributes, API, theming

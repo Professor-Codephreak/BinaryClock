@@ -72,6 +72,8 @@ font is injected into `<head>` automatically, with a monospace fallback offline.
 | `theme` | `dark` \| `light` | Matches your post's palette |
 | `timezones` | comma-separated IANA | Pre-populate the world clock |
 | `alarm` | `HH:MM` | Set and arm |
+| `sound` | URL | An audio file (`.ogg` `.wav` `.mp3` `.mp4`/`.m4a`) the alarm rings with — upload it to the Media Library and paste its URL. Readers can still pick their own file with `FILE` |
+| `analog` | boolean | Start on the analog dial (`ANA`) instead of the binary rows |
 | `rpc` | URL | Your own EVM endpoint for the blocktime panel |
 | `no-persist` | boolean | Disable `localStorage` |
 | `dock` | `right` \| `left` | Landing mode: centred on arrival, docked to that margin once the reader scrolls (§3.2) |
